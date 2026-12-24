@@ -43,3 +43,13 @@ Where the spec left room, the simplest reasonable option was chosen.
   version, are refused with a reason and leave the current beam alone.
 - **On the web, Save downloads the file**, because browsers cannot write to a chosen
   folder everywhere. The desktop app shows a normal save window.
+
+## Desktop app and builds
+- **The desktop app can only reach files picked in an open or save window**, and its
+  security policy blocks outside connections.
+- **Installers are not signed.** Signing needs paid Windows and Apple certificates.
+- **One Mac installer covers Apple silicon and Intel.**
+- **Linux builds use Ubuntu 22.04**, the oldest system Tauri 2 supports, so they also
+  run on newer ones.
+- **The browser tests run by hand, not in the workflow.** Playwright is a large
+  download and is not a project dependency.
