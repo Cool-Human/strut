@@ -1,0 +1,47 @@
+:root {
+  --ink: #1f2933;
+  --soft: #55626f;
+  --line: #d8dee6;
+  --paper: #ffffff;
+  --page: #f4f6f9;
+  --accent: #2563eb;
+  color: var(--ink);
+  background: var(--page);
+  font: 14px/1.45 system-ui, sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+h1,
+h2 {
+  margin: 0;
+}
+h2 {
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+button {
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  background: #eef3fb;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

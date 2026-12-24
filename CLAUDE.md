@@ -47,3 +47,11 @@ kN, m, kN·m, kN/m. E in GPa and I in m⁴ at input; convert to kN·m² inside t
 - Never open on a blank screen
 - Advanced settings stay hidden
 - Show on screen that this is an educational tool, not for certifying construction
+
+## Commits
+- Author and committer must both be `Hari Sharan <115358626+Cool-Human@users.noreply.github.com>`. Set this in the repo's local git config, never globally, and keep commit signing off for this repo:
+  - `git config --local user.name "Hari Sharan"`
+  - `git config --local user.email "115358626+Cool-Human@users.noreply.github.com"`
+  - `git config --local commit.gpgsign false`
+- No `Co-Authored-By`, `Claude-Session` or "Generated with Claude Code" lines in commits or pull requests
+- Before every push, run `git log origin/main..HEAD --format=fuller` and check the author, committer and message of each commit. If any names Claude, stop and tell me before pushing

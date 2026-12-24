@@ -13,6 +13,7 @@ A civil student enters a coursework beam, sees reactions, SFD, BMD and deflected
 - Solved examples on the opening screen
 - Undo and redo
 - Save and open `.civ` files (JSON with a `version` field)
+- Warn before closing with unsaved work
 - Defaults: E = 200 GPa, I = 1e-4 m⁴, editable under Advanced
 
 ## Out of scope
