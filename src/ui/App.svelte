@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import type { Load, SupportType } from '../solver'
   import BeamCanvas from './BeamCanvas.svelte'
   import { addLoad, addSupport, emptyBeam, setLength } from './edits'
   import { Editor } from './editor.svelte'
+  import HowPanel from './HowPanel.svelte'
   import ItemList from './ItemList.svelte'
   import NumberField from './NumberField.svelte'
   import Results from './Results.svelte'
@@ -15,6 +17,15 @@
     ],
     loads: [{ type: 'point', x: 3, P: 12 }],
   })
+
+  let showHow = $state(false)
+  let how = $state<HTMLElement>()
+
+  async function toggleHow() {
+    showHow = !showHow
+    await tick()
+    how?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
   const SUPPORTS: [SupportType, string][] = [
     ['pin', 'Pin'],
@@ -63,8 +74,15 @@
       {#each LOADS as [type, name] (type)}
         <button onclick={() => editor.add(addLoad(editor.beam, type), 'load')}>{name}</button>
       {/each}
+      <span class="gap"></span>
+      <button class="how" aria-expanded={showHow} disabled={!editor.result.ok} onclick={toggleHow}>
+        {showHow ? 'Hide working' : 'Show me how'}
+      </button>
     </div>
     <BeamCanvas {editor} />
+    {#if showHow && editor.result.ok}
+      <div bind:this={how}><HowPanel beam={editor.beam} solution={editor.result} /></div>
+    {/if}
   </div>
 
   <aside>
@@ -80,6 +98,25 @@
     </section>
     <ItemList {editor} />
     {#if editor.result.ok}<Results solution={editor.result} />{/if}
+    <details>
+      <summary>Advanced</summary>
+      <NumberField
+        label="E (stiffness of the material)"
+        unit="GPa"
+        value={editor.beam.E}
+        lazy
+        onchange={(E) => E > 0 && editor.change({ ...editor.beam, E })}
+        onsettle={() => editor.settle()}
+      />
+      <NumberField
+        label="I (second moment of area)"
+        unit="m⁴"
+        value={editor.beam.I}
+        lazy
+        onchange={(I) => I > 0 && editor.change({ ...editor.beam, I })}
+        onsettle={() => editor.settle()}
+      />
+    </details>
   </aside>
 </main>
 
@@ -112,6 +149,15 @@
   .second {
     margin-left: 12px;
   }
+  .how {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #ffffff;
+    font-weight: 600;
+  }
+  .how:hover:not(:disabled) {
+    background: #1d4fc4;
+  }
   main {
     display: flex;
     align-items: flex-start;
@@ -135,6 +181,14 @@
     max-height: calc(100vh - 60px);
     padding: 2px 4px;
     overflow-y: auto;
+  }
+  summary {
+    color: var(--soft);
+    cursor: pointer;
+  }
+  details[open] {
+    display: grid;
+    gap: 8px;
   }
   footer {
     position: sticky;

@@ -3,7 +3,9 @@ import { buildSegments, findExtremes, valuesAt } from './diagrams'
 import { solveModel } from './stiffness'
 import type { Beam, PointValues, Reaction, Result, Solution } from './types'
 
+export { explain, nodeName } from './working'
 export type * from './types'
+export type { Working, WorkingBlock, WorkingStep } from './working'
 
 /** Solves a beam, or says in plain words why it cannot be solved. */
 export function solveBeam(beam: Beam): Result {

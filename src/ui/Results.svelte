@@ -1,10 +1,11 @@
 <script lang="ts">
-  import type { Solution } from '../solver'
-  import { format } from './format'
+  import { nodeName, type Solution } from '../solver'
+  import { format } from '../solver/format'
 
   let { solution }: { solution: Solution } = $props()
 
   const NAMES = { pin: 'Pin', roller: 'Roller', fixed: 'Fixed' }
+  const nameAt = (x: number) => nodeName(solution.model.nodes.findIndex((node) => node.x === x))
   const up = (force: number) => `${format(Math.abs(force))} kN ${force < -5e-7 ? 'down' : 'up'}`
   const turn = (moment: number) => `${format(Math.abs(moment))} kN·m ${moment < -5e-7 ? '↻' : '↺'}`
 
@@ -25,7 +26,7 @@
   <h2>Results</h2>
   <dl>
     {#each solution.reactions as reaction (reaction.x)}
-      <dt>{NAMES[reaction.type]} at {format(reaction.x)} m</dt>
+      <dt>{nameAt(reaction.x)}: {NAMES[reaction.type].toLowerCase()} at {format(reaction.x)} m</dt>
       <dd>
         {up(reaction.force)}
         {#if reaction.type === 'fixed'}<br />{turn(reaction.moment)}{/if}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addLoad, addSupport, dragTo, emptyBeam, removeItem, setLength, snap } from '../src/ui/edits'
-import { format } from '../src/ui/format'
+import { format } from '../src/solver/format'
 import { change, redo, settle, startHistory, undo } from '../src/ui/history'
 import { beam, pin, point, roller, udl } from './helpers'
 

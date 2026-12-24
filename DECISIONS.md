@@ -19,3 +19,18 @@ Where the spec left room, the simplest reasonable option was chosen.
 ## Verification
 - All seven expected values in SPEC.md were checked by hand and are correct. The
   working is in the comments of `tests/spec-cases.test.ts`.
+
+## Interface
+- **"New beam" starts with a bare 6 m beam** and a message saying what it needs.
+- **Adding is one click**, which places the item in the next free spot. It can then
+  be dragged, or given an exact position in the list on the right.
+- **Dragging snaps to 0.1 m** (0.05 m up to 2 m long, 0.5 m over 20 m). Typed
+  positions are exact.
+- **Changing the length keeps items at the far end at the far end.** Anything else
+  left beyond the new end moves to it.
+- **Examples, "New beam" and opening a file can all be undone**, so there is no "are
+  you sure?" box.
+- **On hover, a jump shows both sides**, and the pointer catches on nearby jumps
+  and peaks.
+- **"Show me how" for indeterminate beams also ends with section equations**, using
+  the reactions from the stiffness method.

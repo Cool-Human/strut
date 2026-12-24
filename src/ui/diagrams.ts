@@ -1,6 +1,6 @@
 import { valuesOn, type PointValues, type Solution } from '../solver'
 import { COLOURS, line, text, type Context } from './draw'
-import { format } from './format'
+import { format } from '../solver/format'
 import type { Box, Layout } from './layout'
 
 interface Diagram {

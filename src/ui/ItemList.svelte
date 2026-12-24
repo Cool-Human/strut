@@ -2,7 +2,7 @@
   import type { Load, Support, SupportType } from '../solver'
   import { onBeam, setLoad, setSupport, type Item } from './edits'
   import type { Editor } from './editor.svelte'
-  import { format } from './format'
+  import { format } from '../solver/format'
   import NumberField from './NumberField.svelte'
 
   let { editor }: { editor: Editor } = $props()

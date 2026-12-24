@@ -1,6 +1,6 @@
-import type { Beam, Load, Result, Support } from '../solver'
+import { nodeName, type Beam, type Load, type Result, type Support } from '../solver'
 import type { Item } from './edits'
-import { format } from './format'
+import { format } from '../solver/format'
 import { MOMENT_RADIUS, UDL_HEIGHT, udlLevel, type Layout } from './layout'
 
 export const COLOURS = {
@@ -181,6 +181,13 @@ function drawDimensions(ctx: Context, beam: Beam, layout: Layout) {
 
 function drawReactions(ctx: Context, result: Result, layout: Layout) {
   if (!result.ok) return
+  // Letters match the ones used in the working.
+  result.model.nodes.forEach((node, n) => {
+    const isEnd = n === 0 || n === result.model.nodes.length - 1
+    const dx = isEnd ? (n === 0 ? -26 : 26) : -26
+    const dy = isEnd ? 0 : 14
+    text(ctx, nodeName(n), layout.toPx(node.x) + dx, layout.beamY + dy, { colour: COLOURS.soft, bold: true })
+  })
   for (const reaction of result.reactions) {
     const x = layout.toPx(reaction.x)
     const label = (words: string, row: number) =>
