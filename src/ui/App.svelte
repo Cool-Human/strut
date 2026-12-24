@@ -5,6 +5,7 @@
   import { Editor } from './editor.svelte'
   import ItemList from './ItemList.svelte'
   import NumberField from './NumberField.svelte'
+  import Results from './Results.svelte'
 
   const editor = new Editor({
     ...emptyBeam(),
@@ -78,6 +79,7 @@
       />
     </section>
     <ItemList {editor} />
+    {#if editor.result.ok}<Results solution={editor.result} />{/if}
   </aside>
 </main>
 
@@ -112,9 +114,9 @@
   }
   main {
     display: flex;
+    align-items: flex-start;
     gap: 14px;
     padding: 12px 16px;
-    min-height: calc(100vh - 96px);
   }
   .work {
     display: flex;
@@ -126,8 +128,13 @@
   aside {
     display: flex;
     flex-direction: column;
-    flex: 0 0 310px;
+    flex: 0 0 316px;
     gap: 16px;
+    position: sticky;
+    top: 12px;
+    max-height: calc(100vh - 60px);
+    padding: 2px 4px;
+    overflow-y: auto;
   }
   footer {
     position: sticky;
@@ -141,9 +148,12 @@
   @media (max-width: 820px) {
     main {
       flex-direction: column;
+      align-items: stretch;
     }
     aside {
+      position: static;
       flex: none;
+      max-height: none;
     }
   }
 </style>
