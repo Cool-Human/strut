@@ -95,8 +95,8 @@
 <style>
   .stage {
     position: relative;
-    /* Fills the window, less the header, buttons and footer. */
-    height: max(600px, calc(100vh - 170px));
+    /* Fills the window, less the header, examples, buttons and footer. */
+    height: max(600px, calc(100vh - 204px));
     background: var(--paper);
     border: 1px solid var(--line);
     border-radius: 12px;

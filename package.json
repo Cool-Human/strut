@@ -10,7 +10,8 @@
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:browser": "node tests/browser/app.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.4.0",

@@ -1,22 +1,53 @@
 <script lang="ts">
   import { tick } from 'svelte'
-  import type { Load, SupportType } from '../solver'
+  import { openTextFile, saveTextFile } from '../io/files'
+  import { FILE_EXTENSION, fromFile, toFile } from '../io/project'
+  import type { Beam, Load, SupportType } from '../solver'
   import BeamCanvas from './BeamCanvas.svelte'
   import { addLoad, addSupport, emptyBeam, setLength } from './edits'
   import { Editor } from './editor.svelte'
+  import { EXAMPLES } from './examples'
   import HowPanel from './HowPanel.svelte'
   import ItemList from './ItemList.svelte'
   import NumberField from './NumberField.svelte'
   import Results from './Results.svelte'
 
-  const editor = new Editor({
-    ...emptyBeam(),
-    supports: [
-      { type: 'pin', x: 0 },
-      { type: 'roller', x: 6 },
-    ],
-    loads: [{ type: 'point', x: 3, P: 12 }],
-  })
+  const editor = new Editor(EXAMPLES[0]!.beam)
+
+  let fileName = $state(`beam.${FILE_EXTENSION}`)
+  let problem = $state('')
+
+  async function open() {
+    problem = ''
+    try {
+      const file = await openTextFile()
+      if (!file) return
+      const opened = fromFile(file.contents)
+      if (!opened.ok) {
+        problem = opened.message
+        return
+      }
+      fileName = file.name
+      editor.load(opened.beam)
+    } catch {
+      problem = 'That file could not be read.'
+    }
+  }
+
+  async function save() {
+    problem = ''
+    try {
+      fileName = (await saveTextFile({ name: fileName, contents: toFile(editor.beam) })) ?? fileName
+    } catch {
+      problem = 'The file could not be saved. Try another folder.'
+    }
+  }
+
+  function startFrom(beam: Beam) {
+    problem = ''
+    fileName = `beam.${FILE_EXTENSION}`
+    editor.load(beam)
+  }
 
   let showHow = $state(false)
   let how = $state<HTMLElement>()
@@ -57,11 +88,24 @@
 
 <header>
   <h1>S.T.R.U.T.</h1>
-  <button onclick={() => editor.load(emptyBeam())}>New beam</button>
+  <button onclick={() => startFrom(emptyBeam())}>New beam</button>
+  <button onclick={open}>Open</button>
+  <button onclick={save}>Save</button>
   <span class="gap"></span>
   <button onclick={() => editor.undo()} disabled={!editor.canUndo}>Undo</button>
   <button onclick={() => editor.redo()} disabled={!editor.canRedo}>Redo</button>
 </header>
+
+<nav aria-label="Solved examples">
+  <span>Start from a solved example:</span>
+  {#each EXAMPLES as example (example.name)}
+    <button aria-pressed={editor.beam === example.beam} onclick={() => startFrom(example.beam)}>{example.name}</button>
+  {/each}
+</nav>
+
+{#if problem}
+  <p class="problem" role="alert">{problem} <button onclick={() => (problem = '')}>Close</button></p>
+{/if}
 
 <main>
   <div class="work">
@@ -124,6 +168,7 @@
 
 <style>
   header,
+  nav,
   .add {
     display: flex;
     align-items: center;
@@ -135,6 +180,25 @@
     background: var(--paper);
     border-bottom: 1px solid var(--line);
   }
+  nav {
+    padding: 8px 16px 0;
+  }
+  nav button {
+    padding: 4px 11px;
+    border-radius: 99px;
+  }
+  nav button[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: #e6eefc;
+    color: #1d4fc4;
+  }
+  .problem {
+    margin: 10px 16px 0;
+    padding: 8px 14px;
+    border: 1px solid #f1b8b2;
+    border-radius: 10px;
+    background: #fdeeec;
+  }
   h1 {
     margin-right: 10px;
     font-size: 18px;
@@ -143,6 +207,7 @@
   .gap {
     flex: 1;
   }
+  nav span,
   .add span {
     color: var(--soft);
   }
@@ -200,6 +265,9 @@
     text-align: center;
   }
   @media (max-width: 820px) {
+    .second {
+      margin-left: 0;
+    }
     main {
       flex-direction: column;
       align-items: stretch;

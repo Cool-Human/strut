@@ -184,7 +184,7 @@ function drawReactions(ctx: Context, result: Result, layout: Layout) {
   // Letters match the ones used in the working.
   result.model.nodes.forEach((node, n) => {
     const isEnd = n === 0 || n === result.model.nodes.length - 1
-    const dx = isEnd ? (n === 0 ? -26 : 26) : -26
+    const dx = isEnd ? (n === 0 ? -33 : 33) : -28
     const dy = isEnd ? 0 : 14
     text(ctx, nodeName(n), layout.toPx(node.x) + dx, layout.beamY + dy, { colour: COLOURS.soft, bold: true })
   })

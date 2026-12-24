@@ -34,3 +34,12 @@ Where the spec left room, the simplest reasonable option was chosen.
   and peaks.
 - **"Show me how" for indeterminate beams also ends with section equations**, using
   the reactions from the stiffness method.
+
+## Files
+- **A `.civ` file holds only the version and the beam**, not results, which are
+  worked out again on opening. Fields are always written in the same order, so saving
+  a reopened file gives an identical file.
+- **Unfinished or unstable beams can be saved.** Damaged files, and files from a newer
+  version, are refused with a reason and leave the current beam alone.
+- **On the web, Save downloads the file**, because browsers cannot write to a chosen
+  folder everywhere. The desktop app shows a normal save window.

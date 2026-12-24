@@ -68,6 +68,12 @@ describe('edits', () => {
   })
 })
 
+it('rounds equal values the same way despite floating-point dust', () => {
+  expect(format(10.875 - 2e-15)).toBe('10.88')
+  expect(format(10.875 + 2e-15)).toBe('10.88')
+  expect(format(-(10.875 - 2e-15))).toBe('−10.88')
+})
+
 it('formats numbers for reading', () => {
   expect([1e-12, 8, -8.3333, 0.0123, 20000, -0.5].map(format)).toEqual(['0', '8', '−8.33', '0.012', '20,000', '−0.5'])
 })

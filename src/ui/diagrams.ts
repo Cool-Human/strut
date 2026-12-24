@@ -52,33 +52,36 @@ const DIAGRAMS: Diagram[] = [
 /** Anything smaller is rounding, not a result. */
 const isZero = (value: number) => Math.abs(value) < 5e-7
 
-/** Places worth stopping at: jumps, load ends and peaks. */
-export function keyPositions(solution: Solution): number[] {
+/** Where shear and moment have values worth reading: jumps, load ends and peaks. */
+function forcePositions(solution: Solution): number[] {
   // Moment peaks inside a segment where shear passes through zero.
   const peaks = solution.segments.flatMap(({ x0, x1, V0, w }) => {
     const x = x0 + V0 / w
     return x > x0 && x < x1 ? [x] : []
   })
   const ends = solution.segments.flatMap((s) => [s.x0, s.x1])
-  return [...new Set([...ends, ...peaks, solution.extremes.deflection.x])].sort((a, b) => a - b)
+  return [...new Set([...ends, ...peaks])].sort((a, b) => a - b)
 }
 
+/** Those, and the largest deflection. */
+export const keyPositions = (solution: Solution): number[] =>
+  [...new Set([...forcePositions(solution), solution.extremes.deflection.x])].sort((a, b) => a - b)
+
 export function drawDiagrams(ctx: Context, solution: Solution, layout: Layout, hover: number | null) {
-  const keys = keyPositions(solution)
-  for (const diagram of DIAGRAMS) drawDiagram(ctx, diagram, solution, keys, layout, hover)
-  if (hover === null) return
-  const px = layout.toPx(hover)
-  ctx.setLineDash([4, 4])
-  line(ctx, [[px, layout.beamY + 8], [px, layout.height - 8]], COLOURS.soft, 1)
-  ctx.setLineDash([])
-  pill(ctx, `x = ${format(hover)} m`, px, layout.beamArea.top + layout.beamArea.height - 12, COLOURS.ink, layout)
+  if (hover !== null) {
+    const px = layout.toPx(hover)
+    ctx.setLineDash([4, 4])
+    line(ctx, [[px, layout.beamY + 8], [px, layout.height - 8]], COLOURS.soft, 1)
+    ctx.setLineDash([])
+    pill(ctx, `x = ${format(hover)} m`, px, layout.beamArea.top + layout.beamArea.height - 12, COLOURS.ink, layout)
+  }
+  for (const diagram of DIAGRAMS) drawDiagram(ctx, diagram, solution, layout, hover)
 }
 
 function drawDiagram(
   ctx: Context,
   diagram: Diagram,
   solution: Solution,
-  keys: number[],
   layout: Layout,
   hover: number | null,
 ) {
@@ -93,7 +96,7 @@ function drawDiagram(
   // Even steps for the curve, plus every key position so no peak is cut off.
   const steps = 120
   const length = solution.segments.at(-1)!.x1
-  const xs = [...keys, ...Array.from({ length: steps }, (_, n) => (n * length) / steps)].sort((a, b) => a - b)
+  const xs = [...keyPositions(solution), ...Array.from({ length: steps }, (_, n) => (n * length) / steps)].sort((a, b) => a - b)
   const curve = xs.flatMap((x): [number, number][] => {
     const { left, right } = at(x)
     if (!closes) return [[x, left]]
@@ -114,7 +117,9 @@ function drawDiagram(
   line(ctx, [[0, box.top], [layout.width, box.top]], COLOURS.line, 1)
   text(ctx, `${title} (${unit})`, 12, box.top + 14, { colour, bold: true, align: 'left' })
   const titleEnd = 12 + ctx.measureText(`${title} (${unit})`).width
-  if (note && hover === null) {
+  ctx.font = '12px system-ui, sans-serif'
+  const noteFits = titleEnd + 10 + ctx.measureText(note).width < layout.width - 8
+  if (note && noteFits && hover === null) {
     text(ctx, note, titleEnd + 10, box.top + 14, { colour: COLOURS.soft, size: 12, align: 'left' })
   }
 
@@ -131,7 +136,7 @@ function drawDiagram(
 
   if (hover === null) {
     if (isFlat) text(ctx, 'zero everywhere', layout.width / 2, axis - 12, { colour: COLOURS.soft })
-    else drawLabels(ctx, diagram, solution, keys, layout, at, toY)
+    else drawLabels(ctx, diagram, solution, layout, at, toY)
     return
   }
 
@@ -154,14 +159,13 @@ function drawLabels(
   ctx: Context,
   diagram: Diagram,
   solution: Solution,
-  keys: number[],
   layout: Layout,
   at: (x: number) => { left: number; right: number },
   toY: (v: number) => number,
 ) {
   const { closes, colour, up } = diagram
   const labels: { x: number; value: number; align: CanvasTextAlign }[] = []
-  for (const x of closes ? keys : [solution.extremes.deflection.x]) {
+  for (const x of closes ? forcePositions(solution) : [solution.extremes.deflection.x]) {
     const { left, right } = at(x)
     if (isZero(left - right) || !closes) labels.push({ x, value: left, align: 'center' })
     else labels.push({ x, value: left, align: 'right' }, { x, value: right, align: 'left' })
