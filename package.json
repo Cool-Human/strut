@@ -11,14 +11,21 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test:browser": "node tests/browser/app.mjs"
+    "test:browser": "node tests/browser/app.mjs",
+    "tauri": "tauri"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@tauri-apps/cli": "^2.13.1",
     "svelte": "^5.63.0",
     "svelte-check": "^4.8.2",
     "typescript": "^6.0.3",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-fs": "^2.8.0"
   }
 }
