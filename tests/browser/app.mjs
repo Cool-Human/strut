@@ -208,6 +208,54 @@ try {
     await shot('8-narrow-screen')
   })
 
+  await step('says why a beam on rollers only is unstable', async () => {
+    await page.setViewportSize({ width: 1280, height: 820 })
+    await button('New beam').click()
+    await button('Roller', tools).click()
+    await button('Roller', tools).click()
+    await has(status, 'slide sideways', 'Change one roller to a pin')
+    assert.equal(await results.count(), 0, 'no numbers for an unstable beam')
+  })
+
+  await step('warns before closing with unsaved work, and only then', async () => {
+    /** Tries to close a tab. Says whether a warning came up, and cancels it. */
+    const warnsOnClose = async (tab) => {
+      const warning = tab.waitForEvent('dialog', { timeout: 3000 }).catch(() => null)
+      const closed = tab.waitForEvent('close', { timeout: 3000 }).catch(() => null)
+      await tab.close({ runBeforeUnload: true })
+      const first = await Promise.race([warning, closed])
+      if (tab.isClosed()) return false
+      assert.equal(first.type(), 'beforeunload')
+      await first.dismiss()
+      return true
+    }
+    const newTab = async () => {
+      const tab = await context.newPage()
+      await tab.goto('http://localhost:4179/')
+      return tab
+    }
+    const press = (tab, name) => tab.locator('.add').getByRole('button', { name, exact: true }).click()
+
+    const untouched = await newTab()
+    await untouched.getByRole('button', { name: 'Cantilever', exact: true }).click()
+    assert.equal(await warnsOnClose(untouched), false, 'an unchanged example closes quietly')
+
+    const tab = await newTab()
+    await press(tab, 'Moment')
+    assert.equal(await warnsOnClose(tab), true, 'a changed beam warns')
+    const list = tab.getByRole('region', { name: 'On your beam' })
+    await has(list, 'Moment 10 kN·m')
+    const undo = tab.getByRole('button', { name: 'Undo', exact: true })
+    await Promise.all([tab.waitForEvent('download'), tab.getByRole('button', { name: 'Save', exact: true }).click()])
+    await undo.click()
+    await press(tab, 'Point load')
+    assert.equal(await warnsOnClose(tab), true, 'a change after saving warns')
+    await undo.click()
+    await tab.getByRole('button', { name: 'Redo', exact: true }).click()
+    await Promise.all([tab.waitForEvent('download'), tab.getByRole('button', { name: 'Save', exact: true }).click()])
+    assert.equal(await warnsOnClose(tab), false, 'a saved beam closes quietly')
+  })
+
   assert.deepEqual(errors, [], 'no errors in the browser console')
   assert.deepEqual(outside, [], 'no network calls')
   console.log('ok   no browser errors, no network calls')

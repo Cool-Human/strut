@@ -6,6 +6,11 @@ import { change, redo, settle, startHistory, undo } from './history'
 export class Editor {
   #history = $state.raw(startHistory<Beam>(emptyBeam()))
   #selected = $state.raw<Item | null>(null)
+  /**
+   * Beams that closing would not lose: saved, just opened, or a fresh start.
+   * Beams never change in place, so undoing back to one finds it here again.
+   */
+  #safe = new WeakSet<Beam>()
 
   readonly beam = $derived(this.#history.present)
   readonly result = $derived(solveBeam(this.beam))
@@ -16,6 +21,15 @@ export class Editor {
 
   constructor(beam: Beam) {
     this.#history = startHistory(beam)
+    this.markSafe(beam)
+  }
+
+  get hasUnsavedWork(): boolean {
+    return !this.#safe.has(this.beam)
+  }
+
+  markSafe(beam: Beam) {
+    this.#safe.add(beam)
   }
 
   /** Changes sharing a tag undo together until `settle` is called. */
@@ -30,6 +44,7 @@ export class Editor {
   /** Replaces the whole beam. Undo brings the old one back. */
   load(beam: Beam) {
     this.#selected = null
+    this.markSafe(beam)
     this.change(beam)
   }
 

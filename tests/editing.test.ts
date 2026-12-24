@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addLoad, addSupport, dragTo, emptyBeam, removeItem, setLength, snap } from '../src/ui/edits'
 import { format } from '../src/solver/format'
+import { Editor } from '../src/ui/editor.svelte'
 import { change, redo, settle, startHistory, undo } from '../src/ui/history'
 import { beam, pin, point, roller, udl } from './helpers'
 
@@ -22,6 +23,35 @@ describe('history', () => {
     for (const x of [4, 5]) h = change(h, x, 'drag')
     expect(undo(h).present).toBe(3)
     expect(undo(undo(h)).present).toBe(0)
+  })
+})
+
+describe('unsaved work', () => {
+  const saved = beam(6, [pin(0), roller(6)], [point(3, 12)])
+
+  it('starts clean, notices a change, and is clean again once saved', () => {
+    const editor = new Editor(saved)
+    expect(editor.hasUnsavedWork).toBe(false)
+    editor.change(addLoad(saved, 'point'))
+    expect(editor.hasUnsavedWork).toBe(true)
+    editor.markSafe(editor.beam)
+    expect(editor.hasUnsavedWork).toBe(false)
+    editor.undo()
+    editor.undo()
+    expect(editor.hasUnsavedWork).toBe(false)
+  })
+
+  it('is clean after undoing every change, and after opening something else', () => {
+    const editor = new Editor(saved)
+    editor.change(addLoad(saved, 'moment'))
+    editor.undo()
+    expect(editor.hasUnsavedWork).toBe(false)
+    editor.redo()
+    expect(editor.hasUnsavedWork).toBe(true)
+    editor.load(emptyBeam())
+    expect(editor.hasUnsavedWork).toBe(false)
+    editor.undo()
+    expect(editor.hasUnsavedWork).toBe(true)
   })
 })
 

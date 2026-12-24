@@ -134,7 +134,7 @@ describe('beams that cannot be solved', () => {
   it.each<[string, Support[], RegExp]>([
     ['no supports', [], /no supports/],
     ['one pin', [pin(0)], /spin/],
-    ['only rollers', [roller(0), roller(6)], /sideways/],
+    ['only rollers', [roller(0), roller(6)], /every support is a roller.*slide sideways.*Change one roller to a pin/],
   ])('unstable: %s', (_, supports, words) => {
     expect(messageFor(beam(6, supports, [point(3, 1)]), 'unstable')).toMatch(words)
   })

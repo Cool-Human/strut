@@ -4,7 +4,8 @@ Where the spec left room, the simplest reasonable option was chosen.
 
 ## Solver
 - **A beam on rollers only is reported as unstable.** It can roll sideways, even
-  though vertical loads never push it that way. One support must be a pin or fixed.
+  though vertical loads never push it that way. Confirmed for version 1. The message
+  says why and suggests changing one roller to a pin.
 - **Members have no axial freedom.** All loads are vertical and the spec has no
   cross-section area, so each node solves for deflection and rotation. Nodes
   already store x, y and a sideways restraint, ready for frames.
@@ -41,13 +42,20 @@ Where the spec left room, the simplest reasonable option was chosen.
   a reopened file gives an identical file.
 - **Unfinished or unstable beams can be saved.** Damaged files, and files from a newer
   version, are refused with a reason and leave the current beam alone.
+- **Closing warns only if the beam on screen has changes that are not saved.** An
+  untouched example, a new empty beam, or a file just opened closes quietly, and so
+  does undoing back to one. Browsers show their own wording for this warning.
+- **On a Mac, Quit closes the window rather than ending the app at once**, so that
+  Cmd+Q asks too.
 - **On the web, Save downloads the file**, because browsers cannot write to a chosen
   folder everywhere. The desktop app shows a normal save window.
 
 ## Desktop app and builds
 - **The desktop app can only reach files picked in an open or save window**, and its
   security policy blocks outside connections.
-- **Installers are not signed.** Signing needs paid Windows and Apple certificates.
+- **Installers are not signed with a certificate.** Those are paid for, and this was
+  accepted for version 1. The Mac app carries a free ad-hoc signature, which Apple
+  silicon Macs need before they will open a downloaded app at all.
 - **One Mac installer covers Apple silicon and Intel.**
 - **Linux builds use Ubuntu 22.04**, the oldest system Tauri 2 supports, so they also
   run on newer ones.

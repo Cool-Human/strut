@@ -15,6 +15,7 @@ Structural Toolkit for Review, Understanding and Testing: a lightweight, open-so
 - Exact values on hover, with both sides of every jump
 - **Show me how**: the working behind the answer. Equilibrium and section equations for statically determinate beams, the stiffness method for the rest
 - Solved examples, undo and redo, and saving to `.civ` files
+- A warning before you close with unsaved work
 - Says in plain words when a beam is unstable
 
 It makes no network calls and has no accounts or telemetry.
@@ -70,7 +71,31 @@ To build an installer for the system you are on, into `src-tauri/target/release/
 npm run tauri build
 ```
 
-The [Build workflow](.github/workflows/build.yml) makes installers for Windows, macOS and Linux. They are attached to each run on the Actions page. They are not signed, so Windows and macOS will warn you before opening them.
+The [Build workflow](.github/workflows/build.yml) makes installers for Windows, macOS and Linux. They are attached to each run on the Actions page, under **Artifacts**.
+
+### Opening the installers
+
+You need to be signed in to GitHub to download them. Each one arrives as a `.zip`, so unzip it first.
+
+The installers are not signed with a paid certificate, so Windows and macOS do not know who made them and will warn you. Only continue if you downloaded them from this repository.
+
+**Windows**
+
+1. Run the `.exe` or the `.msi`. Either one works.
+2. If you see "Windows protected your PC", choose **More info**, then **Run anyway**.
+
+If there is no **Run anyway** button, your Windows settings block unsigned apps completely. This can happen with Smart App Control on Windows 11, or on a school or work computer. Use the web version instead.
+
+**macOS**
+
+1. Open the `.dmg` and drag STRUT into Applications.
+2. Open STRUT. macOS says it cannot check the app. Close that message.
+3. Go to **System Settings > Privacy & Security**, scroll down to **Security**, and choose **Open Anyway**. The button is there for about an hour after step 2.
+4. Enter your password. After this, STRUT opens normally.
+
+**Linux**
+
+Install the `.deb` or `.rpm` with your package manager. Or make the `.AppImage` executable and run it.
 
 ### Tests
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte'
+  import { warnBeforeClosing } from '../io/closing'
   import { openTextFile, saveTextFile } from '../io/files'
   import { FILE_EXTENSION, fromFile, toFile } from '../io/project'
   import type { Beam, Load, SupportType } from '../solver'
@@ -13,6 +14,7 @@
   import Results from './Results.svelte'
 
   const editor = new Editor(EXAMPLES[0]!.beam)
+  warnBeforeClosing(() => editor.hasUnsavedWork)
 
   let fileName = $state(`beam.${FILE_EXTENSION}`)
   let problem = $state('')
@@ -36,8 +38,12 @@
 
   async function save() {
     problem = ''
+    const { beam } = editor
     try {
-      fileName = (await saveTextFile({ name: fileName, contents: toFile(editor.beam) })) ?? fileName
+      const name = await saveTextFile({ name: fileName, contents: toFile(beam) })
+      if (name === null) return
+      fileName = name
+      editor.markSafe(beam)
     } catch {
       problem = 'The file could not be saved. Try another folder.'
     }

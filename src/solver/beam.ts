@@ -49,7 +49,7 @@ export function findUnstable({ supports }: Beam): Problem | null {
   }
   if (supports.every((s) => s.type === 'roller')) {
     return unstable(
-      'Unstable: every support is a roller, so the beam can roll sideways. Change one to a pin or fixed support.',
+      'Unstable: every support is a roller. Rollers hold the beam up but let it slide sideways, so nothing stops it rolling away. Change one roller to a pin.',
     )
   }
   return null
