@@ -1,0 +1,16 @@
+{
+  "name": "strut",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An offline, open-source beam analysis app for civil engineering students.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
