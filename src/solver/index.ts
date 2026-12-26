@@ -4,7 +4,7 @@ import { solveModel } from './stiffness'
 import type { Beam, PointValues, Reaction, Result, Solution } from './types'
 
 export { explain, nodeName } from './working'
-export { solveTruss } from './truss'
+export { isBetween, solveTruss } from './truss'
 export type * from './types'
 export type * from './trussTypes'
 export type { Working, WorkingBlock, WorkingStep } from './working'

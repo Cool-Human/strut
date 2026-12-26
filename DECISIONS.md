@@ -79,3 +79,16 @@ Where the spec left room, the simplest reasonable option was chosen.
 ## Verification
 - All expected values in SPEC-2A.md were checked by hand and are correct. The working
   is in the comments of `tests/truss-spec.test.ts`.
+
+## Drawing trusses
+- **Beam or Truss is a switch at the top of the opening screen**, not a separate
+  page, so the app still opens on a solved example. Each side keeps its own work, undo
+  history and file name while you switch.
+- **Pick a tool, then click the grid**: Move, Joint, Member, Pin, Roller, Load. A line
+  at the top of the canvas says what a click will do. Clicking a pin or roller again
+  with the same tool removes it.
+- **The grid is 0.5 m.** Typed positions can be anything.
+- **A joint placed on a member splits it, and a member drawn through joints connects
+  to each one**, because that is what the drawing shows.
+- **The view stays still while you edit** and refits only when the truss outgrows it or
+  becomes small in it. There are no zoom controls.
