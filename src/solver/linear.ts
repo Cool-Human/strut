@@ -29,21 +29,23 @@ export function solveLinear(A: number[][], b: number[], checkMotion = false): Li
       b[r]! -= factor * b[p]!
     }
   }
-  const x = new Array<number>(n).fill(0)
-  for (let r = n - 1; r >= 0; r--) x[r] = (b[r]! - rowTotal(A, x, r)) / A[r]![r]!
-  return { ok: true, x }
+  return { ok: true, x: substituteBack(A, b, n) }
 }
 
 /** Moves unknown p by one and lets the ones already eliminated follow it. */
 function freeMotion(A: number[][], p: number): number[] {
-  const x = new Array<number>(A.length).fill(0)
+  const x = substituteBack(A, A.map((row) => -row[p]!), p)
   x[p] = 1
-  for (let r = p - 1; r >= 0; r--) x[r] = -rowTotal(A, x, r) / A[r]![r]!
   return x
 }
 
-function rowTotal(A: number[][], x: number[], r: number): number {
-  let total = 0
-  for (let c = r + 1; c < x.length; c++) total += A[r]![c]! * x[c]!
-  return total
+/** Solves the first `count` rows, already eliminated, from the last one up. */
+function substituteBack(A: number[][], b: number[], count: number): number[] {
+  const x = new Array<number>(b.length).fill(0)
+  for (let r = count - 1; r >= 0; r--) {
+    let sum = b[r]!
+    for (let c = r + 1; c < count; c++) sum -= A[r]![c]! * x[c]!
+    x[r] = sum / A[r]![r]!
+  }
+  return x
 }
