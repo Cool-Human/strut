@@ -96,3 +96,11 @@ Where the spec left room, the simplest reasonable option was chosen.
   from the other side. Supports are drawn above a joint whose members hang below it.
 - **The deflected shape is on by default** and can be switched off. Its scale is a
   round number, shown next to it.
+
+## Working for trusses
+- **With one pin and one roller, the reactions come first**, from the whole truss.
+  With two pins, they come out of the joints along the way.
+- **Joints are taken in the order they were added**, choosing the next one with at most
+  two unknowns that its two equations can separate.
+- **If the joints get stuck, all the working switches to the stiffness method**, with
+  the reason in the first step.

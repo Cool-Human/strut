@@ -7,7 +7,10 @@ export { explain, nodeName } from './working'
 export { isBetween, solveTruss } from './truss'
 export type * from './types'
 export type * from './trussTypes'
-export type { Working, WorkingBlock, WorkingStep } from './working'
+export { explainTruss } from './trussWorking'
+export type { TrussWorking } from './trussWorking'
+export type { Working } from './working'
+export type { WorkingBlock, WorkingStep } from './writing'
 
 /** Solves a beam, or says in plain words why it cannot be solved. */
 export function solveBeam(beam: Beam): Result {

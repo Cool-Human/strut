@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import type { Truss } from '../solver'
+  import { explainTruss, type Truss } from '../solver'
+  import HowPanel from './HowPanel.svelte'
   import NumberField from './NumberField.svelte'
   import TrussCanvas, { type Tool } from './TrussCanvas.svelte'
   import type { TrussEditor } from './trussEditor.svelte'
@@ -16,6 +17,9 @@
     ondismiss: () => void
   }
   let { editor, onpick, problem, ondismiss }: Props = $props()
+
+  // Only worked out while the panel is open.
+  const how = $derived(editor.result.ok ? explainTruss(editor.truss, editor.result) : null)
 
   const TOOLS: [Tool, string][] = [
     ['move', 'Move'],
@@ -34,7 +38,7 @@
   })
 </script>
 
-<Workspace examples={TRUSS_EXAMPLES} current={editor.truss} {onpick} {problem} {ondismiss} working={null}>
+<Workspace examples={TRUSS_EXAMPLES} current={editor.truss} {onpick} {problem} {ondismiss} working={editor.result.ok ? working : null}>
   {#snippet tools()}
     <div class="tools" role="group" aria-label="Drawing tools">
       {#each TOOLS as [name, label] (name)}
@@ -71,6 +75,12 @@
     </details>
   {/snippet}
 </Workspace>
+
+{#snippet working()}
+  {#if how}
+    <HowPanel method={how.method === 'joints' ? 'the method of joints' : 'the stiffness method'} steps={how.steps} />
+  {/if}
+{/snippet}
 
 <style>
   .tools {

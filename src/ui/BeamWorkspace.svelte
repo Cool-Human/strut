@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Beam, Load, SupportType } from '../solver'
+  import { explain, type Beam, type Load, type SupportType } from '../solver'
   import BeamCanvas from './BeamCanvas.svelte'
   import { addLoad, addSupport, setLength } from './edits'
   import type { Editor } from './editor.svelte'
@@ -17,6 +17,9 @@
     ondismiss: () => void
   }
   let { editor, onpick, problem, ondismiss }: Props = $props()
+
+  // Only worked out while the panel is open.
+  const how = $derived(editor.result.ok ? explain(editor.beam, editor.result) : null)
 
   const examples = EXAMPLES.map(({ name, beam }) => ({ name, project: beam }))
   const SUPPORTS: [SupportType, string][] = [
@@ -83,5 +86,7 @@
 </Workspace>
 
 {#snippet working()}
-  {#if editor.result.ok}<HowPanel beam={editor.beam} solution={editor.result} />{/if}
+  {#if how}
+    <HowPanel method={how.isDeterminate ? 'equilibrium' : 'the stiffness method'} steps={how.steps} />
+  {/if}
 {/snippet}

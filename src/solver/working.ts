@@ -1,28 +1,15 @@
 // "Show me how": the written working behind a solution. Statically determinate
 // beams use equilibrium alone; the rest show the stiffness method.
-// In the text, an underscore marks a subscript: R_A.
 import { fixedEndForces } from './fixedEnd'
 import { format } from './format'
 import { memberStiffness } from './stiffness'
 import type { Beam, Load, Model, Reaction, Segment, Solution } from './types'
-
-export type WorkingBlock =
-  | { kind: 'text'; text: string }
-  | { kind: 'equation'; text: string }
-  | { kind: 'table'; caption: string; columns: string[]; rows: { name: string; cells: string[] }[] }
-
-export interface WorkingStep {
-  title: string
-  blocks: WorkingBlock[]
-}
+import { after, equation, sum, text, type Term, type WorkingBlock, type WorkingStep } from './writing'
 
 export interface Working {
   isDeterminate: boolean
   steps: WorkingStep[]
 }
-
-const text = (words: string): WorkingBlock => ({ kind: 'text', text: words })
-const equation = (words: string): WorkingBlock => ({ kind: 'equation', text: words })
 
 /** A, B, C… in order along the beam. Node 27 onwards is A2, B2… */
 export function nodeName(index: number): string {
@@ -31,31 +18,6 @@ export function nodeName(index: number): string {
 }
 
 const nameAt = (model: Model, x: number) => nodeName(model.nodes.findIndex((node) => node.x === x))
-
-interface Term {
-  value: number
-  /** What the size is multiplied by, such as " × 3" or "x". */
-  tail?: string
-}
-
-/** Writes "8x − 12(x − 2)": signs between terms, zero terms left out. */
-function sum(terms: Term[]): string {
-  let written = ''
-  for (const { value, tail = '' } of terms) {
-    const size = format(Math.abs(value))
-    if (size === '0') continue
-    const sign = value < 0 ? '−' : written ? '+' : ''
-    written += written ? ` ${sign} ${size}${tail}` : `${sign}${size}${tail}`
-  }
-  return written || '0'
-}
-
-/** Adds known terms after an unknown: "R_B × 6" and [−36] gives "R_B × 6 − 36". */
-function after(unknown: string, terms: Term[]): string {
-  const known = sum(terms)
-  if (known === '0') return unknown
-  return known.startsWith('−') ? `${unknown} − ${known.slice(1)}` : `${unknown} + ${known}`
-}
 
 export function explain(beam: Beam, solution: Solution): Working {
   const { reactions } = solution
