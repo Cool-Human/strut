@@ -104,3 +104,10 @@ Where the spec left room, the simplest reasonable option was chosen.
   two unknowns that its two equations can separate.
 - **If the joints get stuck, all the working switches to the stiffness method**, with
   the reason in the first step.
+
+## Truss files
+- **Trusses use file version 2. Beams are still saved as version 1**, so older copies
+  of the app can open them. An older copy that meets a truss says it needs updating.
+- **Opening a file switches to Beam or Truss to suit it**, and leaves the other alone.
+- **The unsaved work warning covers both sides of the switch**, and names the one that
+  is out of sight.

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { warnBeforeClosing } from '../io/closing'
   import { openTextFile, saveTextFile } from '../io/files'
-  import { FILE_EXTENSION, fromFile, toFile } from '../io/project'
+  import { FILE_EXTENSION, toFile } from '../io/project'
+  import { openProject, trussToFile } from '../io/trussFile'
   import type { Beam, Truss } from '../solver'
   import BeamWorkspace from './BeamWorkspace.svelte'
   import { emptyBeam } from './edits'
@@ -17,9 +18,17 @@
   // Each keeps its own work, so switching between them loses nothing.
   const beams = new Editor(EXAMPLES[0]!.beam)
   const trusses = new TrussEditor(TRUSS_EXAMPLES[0]!.project)
-  warnBeforeClosing(() => beams.hasUnsavedWork || trusses.hasUnsavedWork)
 
   let mode = $state<Mode>('beam')
+  warnBeforeClosing(() => {
+    const unsaved = [beams.hasUnsavedWork && 'beam', trusses.hasUnsavedWork && 'truss'].filter((kind) => kind !== false)
+    if (unsaved.length === 0) return null
+    // Name the one behind the switch, because it cannot be seen.
+    return unsaved.every((kind) => kind === mode)
+      ? 'Your latest changes are not saved.'
+      : `Your ${unsaved.join(' and ')} ${unsaved.length > 1 ? 'have' : 'has'} changes that are not saved.`
+  })
+
   const editor = $derived(mode === 'beam' ? beams : trusses)
   const defaultName = (kind: Mode) => `${kind}.${FILE_EXTENSION}`
   const fileNames = $state<Record<Mode, string>>({ beam: defaultName('beam'), truss: defaultName('truss') })
@@ -36,14 +45,15 @@
     try {
       const file = await openTextFile()
       if (!file) return
-      const opened = fromFile(file.contents)
+      const opened = openProject(file.contents)
       if (!opened.ok) {
         problem = opened.message
         return
       }
-      mode = 'beam'
-      fileNames.beam = file.name
-      beams.load(opened.beam)
+      choose(opened.kind)
+      fileNames[opened.kind] = file.name
+      if (opened.kind === 'beam') beams.load(opened.beam)
+      else trusses.load(opened.truss)
     } catch {
       problem = 'That file could not be read.'
     }
@@ -51,12 +61,17 @@
 
   async function save() {
     problem = ''
+    // The person may switch or keep editing while the save window is open.
+    const kind = mode
     const { beam } = beams
+    const { truss } = trusses
     try {
-      const name = await saveTextFile({ name: fileNames.beam, contents: toFile(beam) })
+      const contents = kind === 'beam' ? toFile(beam) : trussToFile(truss)
+      const name = await saveTextFile({ name: fileNames[kind], contents })
       if (name === null) return
-      fileNames.beam = name
-      beams.markSafe(beam)
+      fileNames[kind] = name
+      if (kind === 'beam') beams.markSafe(beam)
+      else trusses.markSafe(truss)
     } catch {
       problem = 'The file could not be saved. Try another folder.'
     }

@@ -2,7 +2,7 @@
   "name": "strut",
   "version": "0.1.0",
   "private": true,
-  "description": "An offline, open-source beam analysis app for civil engineering students.",
+  "description": "An offline, open-source beam and truss analysis app for civil engineering students.",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -11,7 +11,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test:browser": "node tests/browser/app.mjs",
+    "test:browser": "node tests/browser/app.mjs && node tests/browser/truss.mjs",
     "tauri": "tauri"
   },
   "devDependencies": {
