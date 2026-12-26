@@ -8,7 +8,7 @@ export interface TextFile {
   contents: string
 }
 
-const FILTERS = [{ name: 'S.T.R.U.T. beam', extensions: [FILE_EXTENSION] }]
+const FILTERS = [{ name: 'S.T.R.U.T. file', extensions: [FILE_EXTENSION] }]
 
 /** Asks for a file and reads it. Resolves to null if the person cancels. */
 export const openTextFile = (): Promise<TextFile | null> => (isTauri() ? openOnDesktop() : openInBrowser())

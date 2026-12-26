@@ -1,0 +1,165 @@
+<script lang="ts">
+  import type { Joint, JointSupport } from '../solver'
+  import { format } from '../solver/format'
+  import { FORCE_COLOURS, forceKind, forceLabel } from './trussForces'
+  import NumberField from './NumberField.svelte'
+  import { setJoint, type Part } from './trussEdits'
+  import type { TrussEditor } from './trussEditor.svelte'
+
+  let { editor }: { editor: TrussEditor } = $props()
+
+  const truss = $derived(editor.truss)
+  const selected = $derived(editor.selected)
+  const SUPPORT_NAMES: Record<JointSupport, string> = { pin: 'Pin', roller: 'Roller' }
+
+  const isJoint = (name: string) => selected?.kind === 'joint' && selected.name === name
+  const isMember = (from: string, to: string) =>
+    selected?.kind === 'member' &&
+    ((selected.from === from && selected.to === to) || (selected.from === to && selected.to === from))
+  const toggle = (part: Part, isOpen: boolean) => editor.select(isOpen ? null : part)
+
+  function describe({ x, y, support, right, down }: Joint): string {
+    const loads = [
+      right && `${format(Math.abs(right))} kN ${right > 0 ? '→' : '←'}`,
+      down && `${format(Math.abs(down))} kN ${down > 0 ? '↓' : '↑'}`,
+    ]
+    return [`(${format(x)}, ${format(y)})`, support && SUPPORT_NAMES[support], ...loads].filter(Boolean).join(', ')
+  }
+
+  const edit = (name: string, changes: Partial<Joint>) =>
+    editor.change(setJoint(truss, name, changes), `${name}-${Object.keys(changes)[0]}`)
+  const onsettle = () => editor.settle()
+
+  function lengthOf(from: string, to: string): number {
+    const [a, b] = [from, to].map((name) => truss.joints.find((joint) => joint.name === name)!)
+    return Math.hypot(a!.x - b!.x, a!.y - b!.y)
+  }
+</script>
+
+{#snippet forceOf(force: number)}
+  <b style:color={FORCE_COLOURS[forceKind(force)]}>{forceLabel(force, ' kN')}</b>
+{/snippet}
+
+<section aria-label="Joints">
+  <h2>Joints</h2>
+  {#if truss.joints.length === 0}
+    <p class="hint">None yet. Choose Joint, then click the grid.</p>
+  {/if}
+  {#each truss.joints as joint (joint.name)}
+    <div class={['item', { open: isJoint(joint.name) }]}>
+      <button class="row" aria-expanded={isJoint(joint.name)} onclick={() => toggle({ kind: 'joint', name: joint.name }, isJoint(joint.name))}>
+        <strong>{joint.name}</strong>
+        <span>{describe(joint)}</span>
+      </button>
+      {#if isJoint(joint.name)}
+        <div class="fields">
+          <NumberField label="Across" unit="m" value={joint.x} onchange={(x) => edit(joint.name, { x })} {onsettle} />
+          <NumberField label="Up" unit="m" value={joint.y} onchange={(y) => edit(joint.name, { y })} {onsettle} />
+          <label class="support">
+            <span>Support</span>
+            <select
+              value={joint.support ?? ''}
+              onchange={(event) => {
+                edit(joint.name, { support: (event.currentTarget.value || null) as JointSupport | null })
+                editor.settle()
+              }}
+            >
+              <option value="">None</option>
+              {#each Object.entries(SUPPORT_NAMES) as [type, name] (type)}<option value={type}>{name}</option>{/each}
+            </select>
+          </label>
+          <NumberField
+            label="Load to the right"
+            unit="kN"
+            value={joint.right}
+            onchange={(right) => edit(joint.name, { right })}
+            {onsettle}
+          />
+          <NumberField
+            label="Load downward"
+            unit="kN"
+            value={joint.down}
+            onchange={(down) => edit(joint.name, { down })}
+            {onsettle}
+          />
+          <button class="delete" onclick={() => editor.remove({ kind: 'joint', name: joint.name })}>Delete joint</button>
+        </div>
+      {/if}
+    </div>
+  {/each}
+</section>
+
+<section aria-label="Members">
+  <h2>Members</h2>
+  {#if truss.members.length === 0}
+    <p class="hint">None yet. Choose Member, then click two joints.</p>
+  {/if}
+  {#each truss.members as { from, to }, n (`${from} ${to}`)}
+    <div class={['item', { open: isMember(from, to) }]}>
+      <button class="row" aria-expanded={isMember(from, to)} onclick={() => toggle({ kind: 'member', from, to }, isMember(from, to))}>
+        <strong>{from}{to}</strong>
+        {#if editor.result.ok}
+          {@render forceOf(editor.result.members[n]!.force)}
+        {/if}
+      </button>
+      {#if isMember(from, to)}
+        <div class="fields">
+          <span>{format(lengthOf(from, to))} m long</span>
+          <button class="delete" onclick={() => editor.remove({ kind: 'member', from, to })}>Delete member</button>
+        </div>
+      {/if}
+    </div>
+  {/each}
+</section>
+
+<style>
+  .hint {
+    margin: 0;
+    color: var(--soft);
+  }
+  .item {
+    margin-bottom: 4px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .item.open {
+    border-color: var(--accent);
+  }
+  .row {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 0;
+    text-align: left;
+  }
+  .row span {
+    color: var(--soft);
+    text-align: right;
+  }
+  .fields {
+    display: grid;
+    gap: 8px;
+    padding: 4px 10px 10px;
+  }
+  .support {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  select {
+    width: 142px;
+    padding: 6px 5px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--paper);
+    font: inherit;
+  }
+  .delete {
+    justify-self: end;
+    color: #b42318;
+  }
+</style>

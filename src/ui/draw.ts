@@ -43,17 +43,33 @@ export function line(ctx: Context, points: [number, number][], colour: string, w
   ctx.stroke()
 }
 
-function arrow(ctx: Context, x: number, from: number, to: number, colour: string, width = 2, head = 7) {
-  const direction = Math.sign(to - from)
-  line(ctx, [[x, from], [x, to - direction * head]], colour, width)
+export function arrow(
+  ctx: Context,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  colour: string,
+  width = 2,
+  head = 7,
+) {
+  const length = Math.hypot(to.x - from.x, to.y - from.y)
+  const [dx, dy] = [(to.x - from.x) / length, (to.y - from.y) / length]
+  /** A point behind the tip and off to one side. */
+  const behind = (back: number, side: number): [number, number] => [
+    to.x - dx * back - dy * side,
+    to.y - dy * back + dx * side,
+  ]
+  line(ctx, [[from.x, from.y], behind(head, 0)], colour, width)
   ctx.beginPath()
-  ctx.moveTo(x, to)
-  ctx.lineTo(x - head * 0.65, to - direction * head * 1.4)
-  ctx.lineTo(x + head * 0.65, to - direction * head * 1.4)
+  ctx.moveTo(to.x, to.y)
+  ctx.lineTo(...behind(head * 1.4, head * 0.65))
+  ctx.lineTo(...behind(head * 1.4, -head * 0.65))
   ctx.closePath()
   ctx.fillStyle = colour
   ctx.fill()
 }
+
+const verticalArrow = (ctx: Context, x: number, from: number, to: number, colour: string, width: number, head: number) =>
+  arrow(ctx, { x, y: from }, { x, y: to }, colour, width, head)
 
 /** A three-quarter circle with an arrowhead. */
 function turn(ctx: Context, x: number, y: number, anticlockwise: boolean, colour: string) {
@@ -102,7 +118,27 @@ function drawSupport(ctx: Context, support: Support, layout: Layout, length: num
     }
     return
   }
-  const height = support.type === 'pin' ? 20 : 14
+  if (support.type === 'pin') drawPin(ctx, x, y)
+  else drawRoller(ctx, x, y)
+}
+
+/** Pins and rollers are drawn below the point they hold. */
+export function drawPin(ctx: Context, x: number, y: number) {
+  triangle(ctx, x, y, 20)
+  hatch(ctx, x, y + 21, 16)
+}
+
+export function drawRoller(ctx: Context, x: number, y: number) {
+  triangle(ctx, x, y, 14)
+  for (const dx of [-6, 6]) {
+    ctx.beginPath()
+    ctx.arc(x + dx, y + 17, 2.5, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+  hatch(ctx, x, y + 21, 16)
+}
+
+function triangle(ctx: Context, x: number, y: number, height: number) {
   ctx.beginPath()
   ctx.moveTo(x, y)
   ctx.lineTo(x - 12, y + height)
@@ -113,14 +149,6 @@ function drawSupport(ctx: Context, support: Support, layout: Layout, length: num
   ctx.strokeStyle = COLOURS.ink
   ctx.lineWidth = 2
   ctx.stroke()
-  if (support.type === 'roller') {
-    for (const dx of [-6, 6]) {
-      ctx.beginPath()
-      ctx.arc(x + dx, y + height + 3, 2.5, 0, Math.PI * 2)
-      ctx.stroke()
-    }
-  }
-  hatch(ctx, x, y + 21, 16)
 }
 
 function drawLoad(ctx: Context, loads: Load[], index: number, layout: Layout, colour: string) {
@@ -130,8 +158,8 @@ function drawLoad(ctx: Context, loads: Load[], index: number, layout: Layout, co
   if (load.type === 'point') {
     const x = toPx(load.x)
     const top = surface - layout.arrowHeight
-    if (load.P >= 0) arrow(ctx, x, top, surface, colour, 3, 9)
-    else arrow(ctx, x, surface, top, colour, 3, 9)
+    if (load.P >= 0) verticalArrow(ctx, x, top, surface, colour, 3, 9)
+    else verticalArrow(ctx, x, surface, top, colour, 3, 9)
     text(ctx, `${format(Math.abs(load.P))} kN`, x, top - 10, { colour, bold: true })
   } else if (load.type === 'moment') {
     const x = toPx(load.x)
@@ -148,8 +176,8 @@ function drawLoad(ctx: Context, loads: Load[], index: number, layout: Layout, co
     const count = Math.max(1, Math.round((to - from) / 26))
     for (let n = 0; n <= count; n++) {
       const x = from + ((to - from) * n) / count
-      if (load.w >= 0) arrow(ctx, x, top, bottom, colour, 1.3, 5)
-      else arrow(ctx, x, bottom, top, colour, 1.3, 5)
+      if (load.w >= 0) verticalArrow(ctx, x, top, bottom, colour, 1.3, 5)
+      else verticalArrow(ctx, x, bottom, top, colour, 1.3, 5)
     }
     // Step aside if a point load's arrow would run through the label.
     const isClear = (x: number) => loads.every((l) => l.type !== 'point' || Math.abs(toPx(l.x) - x) > 42)

@@ -61,3 +61,53 @@ Where the spec left room, the simplest reasonable option was chosen.
   run on newer ones.
 - **The browser tests run by hand, not in the workflow.** Playwright is a large
   download and is not a project dependency.
+
+# Phase 2A: trusses
+
+## Solver
+- **Beams and trusses share one equation solver** and nothing else. Beam results were
+  compared with version 1 on 3000 generated beams and are identical to the last digit.
+- **Every joint has a name**, given when it is added and kept when others are deleted.
+- **A joint nobody connected is a mistake to fix, not an instability**, so half-drawn
+  trusses get a hint about the next step.
+- **A member may not run through a joint without connecting to it.** The drawing would
+  look connected when it is not. The message says what to do.
+- **Members that cross away from a joint are not connected.**
+- **Unstable trusses name the joints that can move**, found from the stiffness matrix
+  rather than by counting members. The count can look right for a mechanism.
+
+## Verification
+- All expected values in SPEC-2A.md were checked by hand and are correct. The working
+  is in the comments of `tests/truss-spec.test.ts`.
+
+## Drawing trusses
+- **Beam or Truss is a switch at the top of the opening screen**, not a separate
+  page, so the app still opens on a solved example. Each side keeps its own work, undo
+  history and file name while you switch.
+- **Pick a tool, then click the grid**: Move, Joint, Member, Pin, Roller, Load. A line
+  at the top of the canvas says what a click will do. Clicking a pin or roller again
+  with the same tool removes it.
+- **The grid is 0.5 m.** Typed positions can be anything.
+- **A joint placed on a member splits it, and a member drawn through joints connects
+  to each one**, because that is what the drawing shows.
+- **The view stays still while you edit** and refits only when the truss outgrows it or
+  becomes small in it. There are no zoom controls.
+- **A load arrow pushes on its joint**, unless a member is in the way. Then it pulls
+  from the other side. Supports are drawn above a joint whose members hang below it.
+- **The deflected shape is on by default** and can be switched off. Its scale is a
+  round number, shown next to it.
+
+## Working for trusses
+- **With one pin and one roller, the reactions come first**, from the whole truss.
+  With two pins, they come out of the joints along the way.
+- **Joints are taken in the order they were added**, choosing the next one with at most
+  two unknowns that its two equations can separate.
+- **If the joints get stuck, all the working switches to the stiffness method**, with
+  the reason in the first step.
+
+## Truss files
+- **Trusses use file version 2. Beams are still saved as version 1**, so older copies
+  of the app can open them. An older copy that meets a truss says it needs updating.
+- **Opening a file switches to Beam or Truss to suit it**, and leaves the other alone.
+- **The unsaved work warning covers both sides of the switch**, and names the one that
+  is out of sight.

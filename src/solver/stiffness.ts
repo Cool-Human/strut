@@ -1,4 +1,5 @@
 import { fixedEndForces } from './fixedEnd'
+import { solveLinear } from './linear'
 import type { Model, StiffnessWorking } from './types'
 
 /** Euler-Bernoulli stiffness for [vi, θi, vj, θj]. */
@@ -39,38 +40,12 @@ export function solveModel(model: Model): StiffnessWorking | null {
     free.map((r) => free.map((c) => K[r]![c]!)),
     free.map((r) => F[r]!),
   )
-  if (!solved) return null
+  if (!solved.ok) return null
 
   const displacements = new Array<number>(size).fill(0)
-  free.forEach((dof, n) => (displacements[dof] = solved[n]!))
+  free.forEach((dof, n) => (displacements[dof] = solved.x[n]!))
   const reactions = K.map((row, r) =>
     free.includes(r) ? 0 : row.reduce((sum, k, c) => sum + k * displacements[c]!, 0) - F[r]!,
   )
   return { K, F, free, displacements, reactions }
-}
-
-/**
- * Gaussian elimination for a symmetric positive-definite matrix. A pivot that
- * vanishes next to its original diagonal means the matrix is singular.
- */
-function solveLinear(A: number[][], b: number[]): number[] | null {
-  const n = b.length
-  const diagonal = A.map((row, i) => row[i]!)
-  for (let p = 0; p < n; p++) {
-    const pivot = A[p]![p]!
-    if (!(pivot > 1e-12 * diagonal[p]!)) return null
-    for (let r = p + 1; r < n; r++) {
-      const factor = A[r]![p]! / pivot
-      if (factor === 0) continue
-      for (let c = p; c < n; c++) A[r]![c]! -= factor * A[p]![c]!
-      b[r]! -= factor * b[p]!
-    }
-  }
-  const x = new Array<number>(n).fill(0)
-  for (let r = n - 1; r >= 0; r--) {
-    let sum = b[r]!
-    for (let c = r + 1; c < n; c++) sum -= A[r]![c]! * x[c]!
-    x[r] = sum / A[r]![r]!
-  }
-  return x
 }

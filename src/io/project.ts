@@ -29,7 +29,7 @@ export function fromFile(contents: string): Opened {
   return beam ? { ok: true, beam } : { ok: false, message: 'Part of this file is missing or damaged, so it was not opened.' }
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** Copies only the fields we know. Anything missing or mistyped gives null. */
@@ -71,7 +71,7 @@ function readLoad(data: unknown): Load | null {
   }
 }
 
-function numbers<K extends string>(data: Record<string, unknown>, keys: K[]): Record<K, number> | null {
+export function numbers<K extends string>(data: Record<string, unknown>, keys: K[]): Record<K, number> | null {
   const found = {} as Record<K, number>
   for (const key of keys) {
     const value = data[key]

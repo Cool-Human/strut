@@ -1,12 +1,18 @@
 # S.T.R.U.T.
 
-Structural Toolkit for Review, Understanding and Testing: a lightweight, open-source, offline beam analysis app for civil engineering students.
+Structural Toolkit for Review, Understanding and Testing: a lightweight, open-source, offline beam and truss analysis app for civil engineering students.
 
 > **For learning only.** S.T.R.U.T. is an educational tool for understanding and checking coursework. Do not use it to design or certify anything that will be built.
 
 ![A beam built from scratch, with its shear force, bending moment and deflected shape](docs/screenshots/3-built-from-scratch.png)
 
+![A Pratt truss with each member's force, marked tension or compression](docs/screenshots/12-truss-forces.png)
+
 ## What it does
+
+Choose **Beam** or **Truss** at the top of the screen.
+
+### Beams
 
 - Straight horizontal beams with one or more spans
 - Pin, roller and fixed supports, and free ends
@@ -14,29 +20,52 @@ Structural Toolkit for Review, Understanding and Testing: a lightweight, open-so
 - Reactions, shear force, bending moment and deflected shape, updated as you drag
 - Exact values on hover, with both sides of every jump
 - **Show me how**: the working behind the answer. Equilibrium and section equations for statically determinate beams, the stiffness method for the rest
+
+### Trusses
+
+- Pin-jointed 2D trusses, drawn on a grid
+- Pin and roller supports, with horizontal and vertical loads at the joints
+- Member forces and reactions, updated as you drag
+- Tension and compression shown by colour and by letter (T or C), with zero-force members marked
+- The deflected shape, scaled up so you can see it
+- **Show me how**: the method of joints, one joint at a time. The stiffness method takes over for indeterminate trusses, or when no joint has few enough unknowns
+
+### Both
+
 - Solved examples, undo and redo, and saving to `.civ` files
 - A warning before you close with unsaved work
-- Says in plain words when a beam is unstable
+- Says in plain words when something is unstable, and for a truss, which joints can move
 
 It makes no network calls and has no accounts or telemetry.
 
 ## Using it
 
+For a beam:
+
 1. Start from a solved example, or press **New beam** and set its length.
 2. Add supports, then loads. Drag them along the beam, or click one to type exact values.
 3. Read the diagrams, or press **Show me how** to see where the numbers come from.
 
-E and I start at 200 GPa and 1 × 10⁻⁴ m⁴. Change them under **Advanced**.
+For a truss:
+
+1. Start from a solved example, or press **New truss** and click the grid to add joints.
+2. Choose **Member**, then click two joints to connect them. Do the same for each member.
+3. Choose **Pin** and **Roller** to add supports, and **Load** to add a load. Click a joint for each.
+4. Read the forces, or press **Show me how**. Choose **Move** to drag joints, or type exact values in the list.
+
+E starts at 200 GPa. I starts at 1 × 10⁻⁴ m⁴ for beams, and the member area A at 1000 mm² for trusses. Change them under **Advanced**.
 
 ### Signs and units
 
 | Quantity | Unit | Positive |
 |---|---|---|
-| Loads | kN, kN/m | Downward |
+| Vertical loads | kN, kN/m | Downward |
 | Applied moments | kN·m | Anticlockwise |
-| Reactions | kN, kN·m | Upward, anticlockwise |
+| Vertical and moment reactions | kN, kN·m | Upward, anticlockwise |
 | Shear force | kN | Resultant left of the section acts upward |
 | Bending moment | kN·m | Sagging |
+| Horizontal loads and reactions | kN | To the right |
+| Member force | kN | Tension |
 
 The bending moment diagram is drawn on the tension side, so sagging plots below the beam.
 
@@ -103,7 +132,7 @@ Install the `.deb` or `.rpm` with your package manager. Or make the `.AppImage` 
 npm test
 ```
 
-This checks the solver against hand-calculated answers, along with editing, files and the written working. `npm run check` checks types. `npm run test:browser` drives the built app in a headless browser; [the script](tests/browser/app.mjs) says what it needs.
+This checks the solver against hand-calculated answers, along with editing, files and the written working. `npm run check` checks types. `npm run test:browser` drives the built app in a headless browser; [the beam script](tests/browser/app.mjs) says what it needs.
 
 ## How it is organised
 
@@ -113,7 +142,7 @@ This checks the solver against hand-calculated answers, along with editing, file
 - `src-tauri/`: the desktop app
 - `tests/`: verification
 
-[SPEC.md](SPEC.md) sets the scope, and [DECISIONS.md](DECISIONS.md) records choices made along the way.
+[SPEC.md](SPEC.md) sets the scope for beams and [SPEC-2A.md](SPEC-2A.md) for trusses, and [DECISIONS.md](DECISIONS.md) records choices made along the way.
 
 ## Licence
 

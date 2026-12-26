@@ -1,12 +1,11 @@
 <script lang="ts">
-  import { explain, type Beam, type Solution } from '../solver'
+  import type { WorkingStep } from '../solver'
 
-  let { beam, solution }: { beam: Beam; solution: Solution } = $props()
-
-  const working = $derived(explain(beam, solution))
+  /** The method's name, and its steps in order. */
+  let { method, steps }: { method: string; steps: WorkingStep[] } = $props()
 
   /** Splits "R_A × 6" into plain and subscript pieces. */
-  const pieces = (words: string) => words.split(/_([A-Z]\d*)/).map((words, n) => ({ words, isSub: n % 2 === 1 }))
+  const pieces = (words: string) => words.split(/_((?:[A-Z]\d*)+|[xy])/).map((words, n) => ({ words, isSub: n % 2 === 1 }))
 </script>
 
 {#snippet rich(words: string)}
@@ -14,12 +13,10 @@
 {/snippet}
 
 <section aria-label="Show me how">
-  <h2>
-    {working.isDeterminate ? 'How it works: equilibrium' : 'How it works: the stiffness method'}
-  </h2>
+  <h2>How it works: {method}</h2>
   <p class="note">Numbers are rounded here to keep them readable. The calculation itself is not rounded.</p>
   <ol>
-    {#each working.steps as step (step.title)}
+    {#each steps as step (step.title)}
       <li>
         <h3>{step.title}</h3>
         {#each step.blocks as block, n (n)}
