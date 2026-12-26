@@ -6,6 +6,7 @@
   import type { TrussEditor } from './trussEditor.svelte'
   import { TRUSS_EXAMPLES } from './trussExamples'
   import TrussList from './TrussList.svelte'
+  import TrussResults from './TrussResults.svelte'
   import Workspace from './Workspace.svelte'
 
   interface Props {
@@ -48,6 +49,7 @@
 
   {#snippet side()}
     <TrussList {editor} />
+    {#if editor.result.ok}<TrussResults solution={editor.result} joints={editor.truss.joints} />{/if}
     <details>
       <summary>Advanced</summary>
       <NumberField

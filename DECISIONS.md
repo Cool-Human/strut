@@ -92,3 +92,7 @@ Where the spec left room, the simplest reasonable option was chosen.
   to each one**, because that is what the drawing shows.
 - **The view stays still while you edit** and refits only when the truss outgrows it or
   becomes small in it. There are no zoom controls.
+- **A load arrow pushes on its joint**, unless a member is in the way. Then it pulls
+  from the other side. Supports are drawn above a joint whose members hang below it.
+- **The deflected shape is on by default** and can be switched off. Its scale is a
+  round number, shown next to it.

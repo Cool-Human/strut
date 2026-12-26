@@ -12,7 +12,7 @@ export interface View {
 }
 
 /** Space kept around the truss for supports, loads and labels, in pixels. */
-const EDGE = { side: 95, top: 100, bottom: 120 }
+const EDGE = { side: 95, top: 100, bottom: 155 }
 
 /** Centres the truss and makes it as large as fits. */
 export function fitView(truss: Truss, width: number, height: number): View {
@@ -41,7 +41,7 @@ export function keepOrFit(view: View, truss: Truss): View {
   const fitted = fitView(truss, view.width, view.height)
   const isInside = truss.joints.every((joint) => {
     const { x, y } = view.toPx(joint)
-    return x > 45 && x < view.width - 45 && y > 60 && y < view.height - 85
+    return x > 45 && x < view.width - 45 && y > 60 && y < view.height - 140
   })
   const isTooSmall = fitted.scale > view.scale * 1.7
   return isInside && !isTooSmall ? view : fitted

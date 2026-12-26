@@ -1,0 +1,32 @@
+import { format } from '../solver/format'
+import type { TrussSolution } from '../solver'
+
+export type ForceKind = 'tension' | 'compression' | 'zero'
+
+/** Colours that stay apart for colour-blind readers. Labels say the same. */
+export const FORCE_COLOURS: Record<ForceKind, string> = {
+  tension: '#1d5fd1',
+  compression: '#c01648',
+  zero: '#74808d',
+}
+
+/** Anything smaller is rounding, not a force. */
+export const forceKind = (force: number): ForceKind =>
+  Math.abs(force) < 5e-7 ? 'zero' : force > 0 ? 'tension' : 'compression'
+
+const LETTERS: Record<ForceKind, string> = { tension: ' T', compression: ' C', zero: '' }
+
+/** "8 T", "−10 C" or "0". */
+export const forceLabel = (force: number, unit = '') => `${format(force)}${unit}${LETTERS[forceKind(force)]}`
+
+export const movement = ({ right, up }: { right: number; up: number }) => Math.hypot(right, up)
+
+/** A round number that makes the largest movement easy to see. */
+export function exaggeration(solution: TrussSolution, pixelsPerMetre: number): number {
+  const largest = Math.max(...solution.displacements.map(movement))
+  if (largest === 0) return 1
+  const wanted = 32 / (largest * pixelsPerMetre)
+  const power = 10 ** Math.floor(Math.log10(wanted))
+  const round = [5, 2, 1].find((n) => n * power <= wanted) ?? 1
+  return Math.max(1, round * power)
+}

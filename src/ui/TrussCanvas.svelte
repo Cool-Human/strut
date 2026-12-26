@@ -6,6 +6,7 @@
   import { untrack } from 'svelte'
   import { drawTruss } from './trussDraw'
   import { addJoint, addJointLoad, addMember, jointAt, moveJoint, snapPoint, toggleSupport, type Point } from './trussEdits'
+  import { exaggeration, FORCE_COLOURS } from './trussForces'
   import type { TrussEditor } from './trussEditor.svelte'
   import { fitView, keepOrFit, partAt, type View } from './trussView'
 
@@ -20,6 +21,7 @@
   /** The joint a new member starts from. */
   let start = $state<string | null>(null)
   let pointer = $state.raw<Point | null>(null)
+  let showDeflected = $state(true)
 
   // A new truss or window size gets a fresh view. Edits keep the view still.
   $effect.pre(() => {
@@ -68,9 +70,11 @@
     ctx.clearRect(0, 0, width, height)
     drawTruss(ctx, {
       truss: editor.truss,
+      result: editor.result,
       view,
       selected: editor.selected,
       pending: from && pointer ? { from, to: pointer } : null,
+      showDeflected,
     })
   })
 
@@ -156,6 +160,18 @@
   <div class="status" role="status">
     {#if status}<p>{status}</p>{/if}
   </div>
+  {#if editor.result.ok && !status}
+    <div class="legend">
+      <span><i style:background={FORCE_COLOURS.tension}></i>T: tension (+)</span>
+      <span><i style:background={FORCE_COLOURS.compression}></i>C: compression (−)</span>
+      <span><i class="thin" style:background={FORCE_COLOURS.zero}></i>0: no force</span>
+      <span>in kN</span>
+      <label>
+        <input type="checkbox" bind:checked={showDeflected} />
+        Deflected shape, exaggerated ×{exaggeration(editor.result, view.scale).toLocaleString('en-GB')}
+      </label>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -196,6 +212,41 @@
   }
   .status {
     bottom: 30px;
+  }
+  .legend {
+    position: absolute;
+    bottom: 26px;
+    left: 44px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 16px;
+    max-width: calc(100% - 56px);
+    padding: 5px 12px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: #fffffff0;
+    font-size: 13px;
+    pointer-events: none;
+  }
+  .legend span,
+  .legend label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .legend label {
+    pointer-events: auto;
+  }
+  .legend input {
+    margin: 0;
+  }
+  .legend i {
+    width: 18px;
+    height: 5px;
+    border-radius: 2px;
+  }
+  .legend .thin {
+    height: 2.5px;
   }
   .status p {
     max-width: 560px;

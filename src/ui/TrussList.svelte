@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Joint, JointSupport } from '../solver'
   import { format } from '../solver/format'
+  import { FORCE_COLOURS, forceKind, forceLabel } from './trussForces'
   import NumberField from './NumberField.svelte'
   import { setJoint, type Part } from './trussEdits'
   import type { TrussEditor } from './trussEditor.svelte'
@@ -34,6 +35,10 @@
     return Math.hypot(a!.x - b!.x, a!.y - b!.y)
   }
 </script>
+
+{#snippet forceOf(force: number)}
+  <b style:color={FORCE_COLOURS[forceKind(force)]}>{forceLabel(force, ' kN')}</b>
+{/snippet}
 
 <section aria-label="Joints">
   <h2>Joints</h2>
@@ -89,14 +94,17 @@
   {#if truss.members.length === 0}
     <p class="hint">None yet. Choose Member, then click two joints.</p>
   {/if}
-  {#each truss.members as { from, to } (`${from} ${to}`)}
+  {#each truss.members as { from, to }, n (`${from} ${to}`)}
     <div class={['item', { open: isMember(from, to) }]}>
       <button class="row" aria-expanded={isMember(from, to)} onclick={() => toggle({ kind: 'member', from, to }, isMember(from, to))}>
         <strong>{from}{to}</strong>
-        <span>{format(lengthOf(from, to))} m long</span>
+        {#if editor.result.ok}
+          {@render forceOf(editor.result.members[n]!.force)}
+        {/if}
       </button>
       {#if isMember(from, to)}
         <div class="fields">
+          <span>{format(lengthOf(from, to))} m long</span>
           <button class="delete" onclick={() => editor.remove({ kind: 'member', from, to })}>Delete member</button>
         </div>
       {/if}
