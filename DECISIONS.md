@@ -61,3 +61,21 @@ Where the spec left room, the simplest reasonable option was chosen.
   run on newer ones.
 - **The browser tests run by hand, not in the workflow.** Playwright is a large
   download and is not a project dependency.
+
+# Phase 2A: trusses
+
+## Solver
+- **Beams and trusses share one equation solver** and nothing else. Beam results were
+  compared with version 1 on 3000 generated beams and are identical to the last digit.
+- **Every joint has a name**, given when it is added and kept when others are deleted.
+- **A joint nobody connected is a mistake to fix, not an instability**, so half-drawn
+  trusses get a hint about the next step.
+- **A member may not run through a joint without connecting to it.** The drawing would
+  look connected when it is not. The message says what to do.
+- **Members that cross away from a joint are not connected.**
+- **Unstable trusses name the joints that can move**, found from the stiffness matrix
+  rather than by counting members. The count can look right for a mechanism.
+
+## Verification
+- All expected values in SPEC-2A.md were checked by hand and are correct. The working
+  is in the comments of `tests/truss-spec.test.ts`.
