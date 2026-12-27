@@ -5,7 +5,7 @@
 <script lang="ts">
   import DrawingBoard, { type BoardEdits, type Scene } from './DrawingBoard.svelte'
   import { drawFrame, HEADROOM } from './frameDraw'
-  import { addJoint, addJointLoad, addMember, addUniform, moveJoint, toggleSupport } from './frameEdits'
+  import { addJoint, addJointLoad, addMember, addUniform, moveJoint, nextGroup, toggleSupport } from './frameEdits'
   import type { FrameEditor } from './frameEditor.svelte'
   import type { Part } from './trussEdits'
 
@@ -18,7 +18,7 @@
       editor.select({ kind: 'joint', name: added.name })
     },
     connect(from, to) {
-      editor.change(addMember(editor.frame, from, to, editor.frame.groups[0]!.name))
+      editor.change(addMember(editor.frame, from, to, nextGroup(editor.frame)))
       editor.select({ kind: 'member', from, to })
     },
     moveJoint: (name, point) => editor.change(moveJoint(editor.frame, name, point), 'drag'),

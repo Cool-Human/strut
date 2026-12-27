@@ -7,6 +7,7 @@ import {
   type FrameJoint,
   type FrameLoad,
   type FrameSupport,
+  type MemberGroup,
 } from '../solver'
 import { jointAt, type Part, type Point } from './trussEdits'
 
@@ -287,3 +288,105 @@ export const setLoad = (frame: Frame, caseIndex: number, loadIndex: number, load
 
 export const removeLoad = (frame: Frame, caseIndex: number, loadIndex: number): Frame =>
   inCase(frame, caseIndex, (loads) => loads.filter((_, n) => n !== loadIndex))
+
+/** The first numbered name not in use, such as Case 2. */
+function numbered(prefix: string, from: number, used: string[]): string {
+  let n = from
+  while (used.includes(`${prefix} ${n}`)) n++
+  return `${prefix} ${n}`
+}
+
+/** A typed name, trimmed, or null if it is empty or taken. */
+function freeName(typed: string, used: string[]): string | null {
+  const name = typed.trim()
+  return name && !used.includes(name) ? name : null
+}
+
+/** Cases and combinations appear in one list, so they share their names. */
+const loadingNames = ({ cases, combinations }: Frame) => [...cases, ...combinations].map(({ name }) => name)
+
+const changeAt = <T>(list: T[], index: number, changes: Partial<NoInfer<T>>): T[] =>
+  list.map((item, n) => (n === index ? { ...item, ...changes } : item))
+
+/** A new case is left out of every combination until a factor is typed. */
+export const addCase = (frame: Frame): Frame => ({
+  ...frame,
+  cases: [...frame.cases, { name: numbered('Case', 1, loadingNames(frame)), loads: [] }],
+  combinations: frame.combinations.map((old) => ({ ...old, factors: [...old.factors, 0] })),
+})
+
+export function renameCase(frame: Frame, index: number, typed: string): Frame {
+  const name = freeName(typed, loadingNames(frame))
+  return name ? { ...frame, cases: changeAt(frame.cases, index, { name }) } : frame
+}
+
+/** The last case stays, so there is always somewhere to put a load. */
+export function removeCase(frame: Frame, index: number): Frame {
+  if (frame.cases.length <= 1) return frame
+  return {
+    ...frame,
+    cases: frame.cases.filter((_, n) => n !== index),
+    combinations: frame.combinations.map((old) => ({ ...old, factors: old.factors.filter((_, n) => n !== index) })),
+  }
+}
+
+/** Starts as a plain sum. Factors are for the engineer to type. */
+export const addCombination = (frame: Frame): Frame => ({
+  ...frame,
+  combinations: [
+    ...frame.combinations,
+    { name: numbered('Combination', 1, loadingNames(frame)), factors: frame.cases.map(() => 1) },
+  ],
+})
+
+export function renameCombination(frame: Frame, index: number, typed: string): Frame {
+  const name = freeName(typed, loadingNames(frame))
+  return name ? { ...frame, combinations: changeAt(frame.combinations, index, { name }) } : frame
+}
+
+export const removeCombination = (frame: Frame, index: number): Frame => ({
+  ...frame,
+  combinations: frame.combinations.filter((_, n) => n !== index),
+})
+
+export function setFactor(frame: Frame, index: number, caseIndex: number, factor: number): Frame {
+  const factors = frame.combinations[index]!.factors.map((old, n) => (n === caseIndex ? factor : old))
+  return { ...frame, combinations: changeAt(frame.combinations, index, { factors }) }
+}
+
+/** New members carry on in the group of the last one. */
+export const nextGroup = (frame: Frame): string => frame.members.at(-1)?.group ?? frame.groups[0]!.name
+
+export function addGroup(frame: Frame): Frame {
+  const name = numbered('Group', 2, frame.groups.map((group) => group.name))
+  return { ...frame, groups: [...frame.groups, { ...frame.groups.at(-1)!, name }] }
+}
+
+export function renameGroup(frame: Frame, index: number, typed: string): Frame {
+  const name = freeName(typed, frame.groups.map((group) => group.name))
+  if (!name) return frame
+  const old = frame.groups[index]!.name
+  return {
+    ...frame,
+    groups: changeAt(frame.groups, index, { name }),
+    members: frame.members.map((bar) => (bar.group === old ? { ...bar, group: name } : bar)),
+  }
+}
+
+/** E, A and I must be greater than zero, so anything else is ignored. */
+export function setGroup(frame: Frame, index: number, changes: Partial<Omit<MemberGroup, 'name'>>): Frame {
+  return Object.values(changes).every((value) => value > 0)
+    ? { ...frame, groups: changeAt(frame.groups, index, changes) }
+    : frame
+}
+
+export function removeGroup(frame: Frame, index: number): Frame {
+  if (frame.groups.length <= 1) return frame
+  const gone = frame.groups[index]!.name
+  const groups = frame.groups.filter((_, n) => n !== index)
+  return {
+    ...frame,
+    groups,
+    members: frame.members.map((bar) => (bar.group === gone ? { ...bar, group: groups[0]!.name } : bar)),
+  }
+}

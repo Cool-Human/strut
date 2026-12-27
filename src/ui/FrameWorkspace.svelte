@@ -5,6 +5,8 @@
   import type { FrameEditor } from './frameEditor.svelte'
   import { FRAME_EXAMPLES } from './frameExamples'
   import FrameList from './FrameList.svelte'
+  import GroupList from './GroupList.svelte'
+  import LoadChoice from './LoadChoice.svelte'
   import Workspace from './Workspace.svelte'
 
   interface Props {
@@ -47,7 +49,12 @@
   {/snippet}
 
   {#snippet side()}
+    <LoadChoice {editor} />
     <FrameList {editor} />
+    <details>
+      <summary>Advanced</summary>
+      <GroupList {editor} />
+    </details>
   {/snippet}
 </Workspace>
 

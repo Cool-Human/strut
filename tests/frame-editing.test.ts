@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Frame, FrameLoad, FrameSolution } from '../src/solver'
 import {
+  addCase,
+  addCombination,
+  addGroup,
   addJoint,
   addJointLoad,
   addMember,
@@ -9,8 +12,17 @@ import {
   emptyFrame,
   hasPart,
   moveJoint,
+  nextGroup,
+  removeCase,
+  removeCombination,
+  removeGroup,
   removeLoad,
   removePart,
+  renameCase,
+  renameCombination,
+  renameGroup,
+  setFactor,
+  setGroup,
   setJointLoad,
   setJointPlace,
   setLoad,
@@ -273,5 +285,137 @@ describe('frame editor', () => {
     editor.undo()
     expect(editor.selected).toBe(null)
     expect(editor.hasUnsavedWork).toBe(false)
+  })
+})
+
+describe('load cases and combinations', () => {
+  const names = (list: { name: string }[]) => list.map((item) => item.name)
+  const factors = (frame: Frame, index = 0) => frame.combinations[index]!.factors
+
+  it('names a new case with the first free number, at factor 0 in every combination', () => {
+    let frame = addCase(addCombination(span()))
+    expect(names(frame.cases)).toEqual(['Case 1', 'Case 2'])
+    expect(loadsOf(frame, 1)).toEqual([])
+    expect(factors(frame)).toEqual([1, 0])
+    frame = addCase(removeCase(addCase(frame), 1))
+    expect(names(frame.cases)).toEqual(['Case 1', 'Case 3', 'Case 2'])
+  })
+
+  it('starts a new combination at 1 for every case', () => {
+    let frame = addCombination(addCombination(span([], [])))
+    expect(names(frame.combinations)).toEqual(['Combination 1', 'Combination 2'])
+    expect(factors(frame, 1)).toEqual([1, 1])
+    frame = setFactor(frame, 1, 0, 1.5)
+    expect([factors(frame), factors(frame, 1)]).toEqual([[1, 1], [1.5, 1]])
+    frame = removeCombination(frame, 0)
+    expect(names(frame.combinations)).toEqual(['Combination 2'])
+  })
+
+  it('takes a case’s factor out with it, and keeps the last case', () => {
+    let frame = addCombination(span([], [atJoint('B', 0, 5)], []))
+    frame = setFactor(setFactor(frame, 0, 1, 2), 0, 2, 3)
+    frame = removeCase(frame, 0)
+    expect(names(frame.cases)).toEqual(['Case 2', 'Case 3'])
+    expect(factors(frame)).toEqual([2, 3])
+    const one = span()
+    expect(removeCase(one, 0)).toBe(one)
+  })
+
+  it('trims names, and refuses empty or taken ones across both lists', () => {
+    const frame = addCombination(span([], []))
+    expect(names(renameCase(frame, 0, '  Dead ').cases)).toEqual(['Dead', 'Case 2'])
+    expect(names(renameCombination(frame, 0, ' Service ').combinations)).toEqual(['Service'])
+    for (const name of ['', '   ', 'Case 2', ' Combination 1 ']) {
+      expect(renameCase(frame, 0, name)).toBe(frame)
+    }
+    expect(renameCombination(frame, 0, 'Case 1')).toBe(frame)
+    // A name in use by the other list is skipped.
+    const taken = renameCase(frame, 0, 'Combination 2')
+    expect(names(addCombination(taken).combinations)).toEqual(['Combination 1', 'Combination 3'])
+  })
+
+  it('combines two solved cases', () => {
+    // A 3 m cantilever: case 1 is 10 kN down at the tip, case 2 is 4 kN right.
+    let frame: Frame = { ...span(), joints: [{ ...joint('A', 0, 0), support: 'fixed' }, joint('B', 3, 0)] }
+    frame = addCombination(addCase(frame))
+    frame = setJointLoad(setJointLoad(frame, 0, 'B', { down: 10 }), 1, 'B', { right: 4 })
+    frame = setFactor(setFactor(frame, 0, 0, 1.5), 0, 1, 2)
+    const result = new FrameEditor(frame)
+    result.choice = { kind: 'combination', index: 0 }
+    const [base] = (result.result as FrameSolution).reactions
+    // Moment 1.5 × 10 × 3 = 45, anticlockwise. Horizontal −2 × 4 = −8. Up 1.5 × 10 = 15.
+    expect(base!.moment).toBeCloseTo(45)
+    expect(base!.right).toBeCloseTo(-8)
+    expect(base!.up).toBeCloseTo(15)
+  })
+})
+
+describe('member groups', () => {
+  const groupsOf = (frame: Frame) => frame.members.map((member) => member.group)
+  const two = (): Frame => {
+    const frame = addGroup(span())
+    return { ...frame, members: [...frame.members, { ...bar('B', 'C'), group: 'Group 2' }] }
+  }
+
+  it('copies the last group into a new one', () => {
+    let frame = addGroup(setGroup(emptyFrame(), 0, { E: 210, A: 0.02, I: 2e-4 }))
+    expect(frame.groups[1]).toEqual({ name: 'Group 2', E: 210, A: 0.02, I: 2e-4 })
+    frame = addGroup(renameGroup(frame, 0, 'Group 3'))
+    expect(frame.groups.map((group) => group.name)).toEqual(['Group 3', 'Group 2', 'Group 4'])
+  })
+
+  it('renames a group along with its members', () => {
+    const frame = renameGroup(two(), 1, ' Columns ')
+    expect(frame.groups[1]!.name).toBe('Columns')
+    expect(groupsOf(frame)).toEqual(['Main', 'Columns'])
+    const same = two()
+    expect(renameGroup(same, 1, '  ')).toBe(same)
+    expect(renameGroup(same, 1, 'Main')).toBe(same)
+  })
+
+  it('takes only values above zero', () => {
+    const frame = two()
+    expect(setGroup(frame, 1, { I: 5e-5 }).groups.map((group) => group.I)).toEqual([1e-4, 5e-5])
+    for (const E of [0, -1, NaN]) expect(setGroup(frame, 0, { E })).toBe(frame)
+  })
+
+  it('moves a removed group’s members to the first one left, and keeps the last group', () => {
+    const frame = removeGroup(two(), 0)
+    expect(frame.groups.map((group) => group.name)).toEqual(['Group 2'])
+    expect(groupsOf(frame)).toEqual(['Group 2', 'Group 2'])
+    expect(removeGroup(frame, 0)).toBe(frame)
+  })
+
+  it('gives new members the group of the last one added', () => {
+    expect(nextGroup(emptyFrame())).toBe('Main')
+    expect(nextGroup(two())).toBe('Group 2')
+  })
+})
+
+describe('the choice on screen', () => {
+  const base = addCombination(addCombination(span([], [], [])))
+  const chosenName = (editor: FrameEditor) => {
+    const { kind, index } = editor.choice
+    return (kind === 'case' ? editor.frame.cases : editor.frame.combinations)[index]!.name
+  }
+
+  it('stays on the same item when an earlier one is removed, renamed or restored', () => {
+    const editor = new FrameEditor(base)
+    editor.choice = { kind: 'case', index: 1 }
+    editor.change(renameCase(editor.frame, 1, 'Wind'))
+    expect(chosenName(editor)).toBe('Wind')
+    editor.change(removeCase(editor.frame, 0))
+    expect(editor.choice).toEqual({ kind: 'case', index: 0 })
+    expect(chosenName(editor)).toBe('Wind')
+    editor.undo()
+    expect(chosenName(editor)).toBe('Wind')
+    editor.undo()
+    expect(chosenName(editor)).toBe('Case 2')
+    editor.redo()
+    expect(chosenName(editor)).toBe('Wind')
+
+    editor.choice = { kind: 'combination', index: 1 }
+    editor.change(removeCombination(editor.frame, 0))
+    expect(chosenName(editor)).toBe('Combination 2')
   })
 })
