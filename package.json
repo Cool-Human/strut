@@ -10,6 +10,7 @@
     "predev": "npm run engine --silent",
     "prebuild": "npm run engine --silent",
     "pretest": "npm run engine --silent",
+    "verification": "npm run engine --silent && node --import ./bench/ts.mjs verification/write.ts",
     "prebench": "npm run engine --silent",
     "test": "vitest run",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
