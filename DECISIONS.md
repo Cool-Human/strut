@@ -198,3 +198,7 @@ Where the spec left room, the simplest reasonable option was chosen.
   so the values are compared at the same place.
 - **"Show me how" for beams no longer writes a line for a shear zero that rounding puts at
   the very end of a segment**, such as "−7.48x = 0, so x = 0 m".
+- **The desktop app uses the WebAssembly engine too, not a native call.** A Tauri command
+  running the same crate was timed inside the desktop app, copying included. It was
+  slower in 11 of 12 cases, and won only for a 10,000-member frame, by 98 ms to 108 ms.
+  The numbers are in `bench/native-call.json`.
