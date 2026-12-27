@@ -1,5 +1,6 @@
+import { checkLayout, direction, list } from './layout'
 import { solveLinear } from './linear'
-import type { Bar, Joint, JointReaction, SolvedBar, Truss, TrussResult } from './trussTypes'
+import type { Joint, JointReaction, SolvedBar, Truss, TrussResult } from './trussTypes'
 import type { Problem } from './types'
 
 /** Solves a truss by direct stiffness, or says why it cannot be solved. */
@@ -60,61 +61,15 @@ export function solveTruss(truss: Truss): TrussResult {
   }
 }
 
-export function direction(from: Joint, to: Joint): { length: number; cos: number; sin: number } {
-  const length = Math.hypot(to.x - from.x, to.y - from.y)
-  return { length, cos: (to.x - from.x) / length, sin: (to.y - from.y) / length }
-}
-
-/** Whether a joint lies on a member's line, strictly between its ends. */
-export function isBetween(joint: Joint, from: Joint, to: Joint): boolean {
-  const { length, cos, sin } = direction(from, to)
-  const dx = joint.x - from.x
-  const dy = joint.y - from.y
-  const along = dx * cos + dy * sin
-  const aside = Math.abs(dy * cos - dx * sin)
-  return aside < 1e-6 * length && along > 1e-6 * length && along < length * (1 - 1e-6)
-}
-
 /** Checks the input makes sense. Returns a plain-words problem, or null. */
 function findInvalid({ E, A, joints, members }: Truss): Problem | null {
   const invalid = (message: string): Problem => ({ ok: false, kind: 'invalid', message })
   if (!(Number.isFinite(E) && E > 0)) return invalid('E must be greater than zero.')
   if (!(Number.isFinite(A) && A > 0)) return invalid('A must be greater than zero.')
-  if (joints.length < 2) return invalid('Start with at least two joints.')
-  if (members.length === 0) return invalid('No members yet. Connect the joints with members.')
-
-  const byName = new Map(joints.map((joint) => [joint.name, joint]))
-  if (byName.size < joints.length) return invalid('Two joints have the same name.')
-  for (const [n, a] of joints.entries()) {
-    if (![a.x, a.y].every(Number.isFinite)) return invalid(`Joint ${a.name} has no position. Enter a number.`)
-    if (![a.right, a.down].every(Number.isFinite)) return invalid(`The load at ${a.name} has no size. Enter a number.`)
-    const twin = joints.slice(n + 1).find((b) => Math.hypot(b.x - a.x, b.y - a.y) < 1e-6)
-    if (twin) return invalid(`Joints ${a.name} and ${twin.name} are in the same place. Move or delete one.`)
-  }
-
-  const seen = new Set<string>()
-  for (const { from, to } of members) {
-    const a = byName.get(from)
-    const b = byName.get(to)
-    if (!a || !b || a === b) return invalid('A member is not connected at both ends.')
-    const key = [from, to].sort().join(' ')
-    if (seen.has(key)) return invalid(`Joints ${from} and ${to} are connected twice. Delete one of the members.`)
-    seen.add(key)
-    const passed = joints.find((joint) => isBetween(joint, a, b))
-    if (passed) {
-      return invalid(
-        `Member ${from}${to} runs through joint ${passed.name} without connecting to it. Move ${passed.name}, or delete ${from}${to} and connect it to ${passed.name}.`,
-      )
-    }
-  }
-
-  const isJoined = ({ name }: Joint) => members.some((bar: Bar) => bar.from === name || bar.to === name)
-  const loose = joints.filter((joint) => !isJoined(joint)).map((joint) => joint.name)
-  if (loose.length > 0) {
-    const [are, them] = loose.length === 1 ? ['Joint', 'is not connected to anything. Connect it, or delete it.'] : ['Joints', 'are not connected to anything. Connect them, or delete them.']
-    return invalid(`${are} ${list(loose)} ${them}`)
-  }
-  return null
+  const message = checkLayout(joints, members, (joint) =>
+    [joint.right, joint.down].every(Number.isFinite) ? null : `The load at ${joint.name} has no size. Enter a number.`,
+  )
+  return message ? invalid(message) : null
 }
 
 /** Explains how the whole truss could move without changing shape, or null. */
@@ -147,7 +102,3 @@ function mechanism(joints: Joint[], free: number[], motion: number[]): Problem {
 }
 
 const unstable = (reason: string): Problem => ({ ok: false, kind: 'unstable', message: `Unstable: ${reason}` })
-
-/** "A", "A and B", "A, B and C" */
-const list = (names: string[]) =>
-  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`

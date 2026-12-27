@@ -1,7 +1,7 @@
 // "Show me how" for trusses: the method of joints, one joint at a time. If it
 // cannot find every force, the stiffness method is shown instead.
 import { format } from './format'
-import { direction } from './truss'
+import { direction } from './layout'
 import type { Bar, Joint, Truss, TrussSolution } from './trussTypes'
 import { after, equation, sum, text, type Term, type WorkingBlock, type WorkingStep } from './writing'
 
