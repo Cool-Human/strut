@@ -72,7 +72,7 @@ const verticalArrow = (ctx: Context, x: number, from: number, to: number, colour
   arrow(ctx, { x, y: from }, { x, y: to }, colour, width, head)
 
 /** A three-quarter circle with an arrowhead. */
-function turn(ctx: Context, x: number, y: number, anticlockwise: boolean, colour: string) {
+export function turn(ctx: Context, x: number, y: number, anticlockwise: boolean, colour: string) {
   const flip = anticlockwise ? 1 : -1
   ctx.save()
   ctx.translate(x, y)
@@ -93,7 +93,7 @@ function turn(ctx: Context, x: number, y: number, anticlockwise: boolean, colour
   ctx.restore()
 }
 
-function hatch(ctx: Context, x: number, y: number, halfWidth: number) {
+export function hatch(ctx: Context, x: number, y: number, halfWidth: number) {
   line(ctx, [[x - halfWidth, y], [x + halfWidth, y]], COLOURS.ink)
   for (let dx = -halfWidth + 4; dx <= halfWidth; dx += 6) {
     line(ctx, [[x + dx, y], [x + dx - 5, y + 6]], COLOURS.soft, 1)
