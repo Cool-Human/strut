@@ -1,10 +1,13 @@
+import { FAILED, held, pack, readOutput, solveJob, type Job } from './job'
 import { checkLayout, direction, list } from './layout'
-import { solveLinear } from './linear'
 import type { Joint, JointReaction, SolvedBar, Truss, TrussResult } from './trussTypes'
 import type { Problem } from './types'
 
 /** Solves a truss by direct stiffness, or says why it cannot be solved. */
-export function solveTruss(truss: Truss): TrussResult {
+export const solveTruss = (truss: Truss): TrussResult => solveJob(prepareTruss(truss))
+
+/** Checks a truss and packs it for the engine, or says why it cannot be solved. */
+export function prepareTruss(truss: Truss): Problem | Job<TrussResult> {
   const problem = findInvalid(truss) ?? findUnsupported(truss)
   if (problem) return problem
 
@@ -15,50 +18,57 @@ export function solveTruss(truss: Truss): TrussResult {
   const bars = truss.members.map((bar) => {
     const i = indexOf.get(bar.from)!
     const j = indexOf.get(bar.to)!
-    const { length, cos, sin } = direction(joints[i]!, joints[j]!)
-    // How far each end movement stretches the member.
-    const stretch = [-cos, -sin, cos, sin]
-    return { bar, dofs: [2 * i, 2 * i + 1, 2 * j, 2 * j + 1], length, cos, sin, stretch }
+    return { bar, i, j, ...direction(joints[i]!, joints[j]!) }
   })
-
-  const size = joints.length * 2
-  const K = Array.from({ length: size }, () => new Array<number>(size).fill(0))
-  for (const { dofs, stretch, length } of bars) {
-    dofs.forEach((row, r) => dofs.forEach((col, c) => (K[row]![col]! += (EA / length) * stretch[r]! * stretch[c]!)))
-  }
-  const F = joints.flatMap((joint) => [joint.right, -joint.down])
   const free = joints.flatMap((joint, n) => [
     ...(joint.support === 'pin' ? [] : [2 * n]),
     ...(joint.support === null ? [2 * n + 1] : []),
   ])
-
-  const solved = solveLinear(
-    free.map((r) => free.map((c) => K[r]![c]!)),
-    free.map((r) => F[r]!),
-    true,
+  const input = pack(
+    joints.map((joint) => [
+      joint.x,
+      joint.y,
+      held(joint.support === 'pin', joint.support !== null, false),
+      joint.right,
+      -joint.down,
+      0,
+    ]),
+    // Both ends released makes a pin-ended member. EI then does nothing, but
+    // the engine wants one above zero.
+    bars.map(({ i, j }) => [i, j, EA, 1, 1, 1]),
+    [],
   )
-  if (!solved.ok) return mechanism(joints, free, solved.motion)
 
-  const moved = new Array<number>(size).fill(0)
-  free.forEach((dof, n) => (moved[dof] = solved.x[n]!))
-  const members = bars.map(({ bar, dofs, length, cos, sin, stretch }): SolvedBar => {
-    const change = dofs.reduce((total, dof, n) => total + stretch[n]! * moved[dof]!, 0)
-    return { ...bar, length, cos, sin, force: (EA / length) * change }
-  })
-  const held = K.map((row, r) => row.reduce((total, k, c) => total + k * moved[c]!, 0) - F[r]!)
-  const reactions = joints.flatMap(({ name, support }, n): JointReaction[] =>
-    support ? [{ joint: name, type: support, right: support === 'pin' ? held[2 * n]! : 0, up: held[2 * n + 1]! }] : [],
-  )
-  return {
-    ok: true,
-    members,
-    reactions,
-    displacements: joints.map((_, n) => ({ right: moved[2 * n]!, up: moved[2 * n + 1]! })),
-    // A stable truss with no spare members or supports.
-    isDeterminate: members.length === free.length,
-    EA,
-    stiffness: { K, F, free },
+  const finish = (output: Float64Array): TrussResult => {
+    const solved = readOutput(output, joints.length, bars.length)
+    if (solved.status === 'bad') return FAILED
+    if (solved.status === 'mechanism') return mechanism(joints, free, solved.motion)
+    const members = bars.map(({ bar, length, cos, sin }, n): SolvedBar => {
+      // The pull at the far end of the member is its tension.
+      const force = solved.member(n).ends[3]!
+      return { ...bar, length, cos, sin, force }
+    })
+    const reactions = joints.flatMap(({ name, support }, n): JointReaction[] =>
+      support
+        ? [{ joint: name, type: support, right: solved.reactions[3 * n]!, up: solved.reactions[3 * n + 1]! }]
+        : [],
+    )
+    return {
+      ok: true,
+      members,
+      reactions,
+      displacements: joints.map((_, n) => ({ right: solved.movements[3 * n]!, up: solved.movements[3 * n + 1]! })),
+      // A stable truss with no spare members or supports.
+      isDeterminate: members.length === free.length,
+      EA,
+      stiffness: {
+        free,
+        load: joints.flatMap((_, n) => [solved.loads[3 * n]!, solved.loads[3 * n + 1]!]),
+        matrix: solved.matrix,
+      },
+    }
   }
+  return { input, finish }
 }
 
 /** Checks the input makes sense. Returns a plain-words problem, or null. */
@@ -91,9 +101,11 @@ function findUnsupported({ joints }: Truss): Problem | null {
 }
 
 /** Names the joints that can move without stretching any member. */
-function mechanism(joints: Joint[], free: number[], motion: number[]): Problem {
-  const largest = Math.max(...motion.map(Math.abs))
-  const moving = new Set(free.filter((_, n) => Math.abs(motion[n]!) > 1e-6 * largest).map((dof) => Math.floor(dof / 2)))
+function mechanism(joints: Joint[], free: number[], motion: Float64Array): Problem {
+  // The engine has three movements to a joint. A truss uses the first two.
+  const moved = (dof: number) => Math.abs(motion[3 * Math.floor(dof / 2) + (dof % 2)]!)
+  const largest = free.reduce((most, dof) => Math.max(most, moved(dof)), 0)
+  const moving = new Set(free.filter((dof) => moved(dof) > 1e-6 * largest).map((dof) => Math.floor(dof / 2)))
   const names = [...moving].map((n) => joints[n]!.name)
   const who = names.length > 4 ? 'several joints' : `${names.length === 1 ? 'joint' : 'joints'} ${list(names)}`
   return unstable(

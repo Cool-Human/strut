@@ -6,6 +6,7 @@
   import { openProject, trussToFile } from '../io/trussFile'
   import type { Beam, Frame, Truss } from '../solver'
   import { list } from '../solver/layout'
+  import { solveInBackground } from './background'
   import BeamWorkspace from './BeamWorkspace.svelte'
   import { emptyBeam } from './edits'
   import { Editor } from './editor.svelte'
@@ -26,6 +27,7 @@
   const trusses = new TrussEditor(TRUSS_EXAMPLES[0]!.project)
   const frames = new FrameEditor(FRAME_EXAMPLES[0]!.project)
   const editors = { beam: beams, truss: trusses, frame: frames }
+  for (const each of Object.values(editors)) each.runWith(solveInBackground)
 
   let mode = $state<Mode>('beam')
   warnBeforeClosing(() => {

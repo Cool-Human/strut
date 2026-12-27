@@ -1,10 +1,11 @@
 // "Show me how" for frames: the stiffness method, step by step. The member
-// arithmetic is the solver's own, so the numbers shown are the ones it used.
+// terms are worked out again here to explain each step.
 import { format } from './format'
-import { applyLoads, fixedForces, localStiffness, readBar, rotation, times, type Bar } from './frame'
+import { applyLoads, readBar, type Bar } from './frame'
 import { findFramePeaks, frameValuesAt } from './frameMembers'
 import type { Frame, FrameLoad, FrameSolution, FrameSupport, LoadChoice, SolvedFrameBar } from './frameTypes'
 import { list } from './layout'
+import { fixedForces, localStiffness, rotation, times } from './terms'
 import { equation, more, ratio, rest, shown, SHOWN, sum, text, type WorkingBlock, type WorkingStep } from './writing'
 
 /** More free movements than this make a table too wide to read. */
@@ -39,7 +40,7 @@ interface Part {
   fixed: number[]
 }
 
-/** The solver's arithmetic for single members, worked out only when asked for. */
+/** The arithmetic for single members, worked out only when asked for. */
 function partsOf(frame: Frame, loads: FrameLoad[]) {
   const indexOf = new Map(frame.joints.map((joint, n) => [joint.name, n]))
   // Loads on each member, whichever way round they name it.
@@ -229,14 +230,14 @@ function stiffnessStep(parts: Parts): WorkingStep {
 const dofName = ({ joints }: Frame, dof: number) => `${['u', 'v', 'θ'][dof % 3]}_${joints[Math.floor(dof / 3)]!.name}`
 
 function assemblyStep(frame: Frame, { stiffness }: FrameSolution): WorkingStep {
-  const { K, F, free } = stiffness
+  const { matrix, load: F, free } = stiffness
   const table = (): WorkingBlock => ({
     kind: 'table',
     caption: 'Stiffness of the free movements, and the load on each',
     columns: [...free.map((dof) => dofName(frame, dof)), 'Load'],
-    rows: free.map((r) => ({
+    rows: free.map((r, i) => ({
       name: dofName(frame, r),
-      cells: [...free.map((c) => format(K[r]![c]!)), format(F[r]!)],
+      cells: [...matrix![i]!.map(format), format(F[r]!)],
     })),
   })
   return {
@@ -302,7 +303,7 @@ function forceStep({ members }: FrameSolution): WorkingStep {
   }
 }
 
-function reactionStep(frame: Frame, { reactions, loads, stiffness }: FrameSolution, { part }: Parts): WorkingStep {
+function reactionStep(frame: Frame, { reactions, loads, movements }: FrameSolution, { part }: Parts): WorkingStep {
   // The members at each support shown, and the load on each joint.
   const at = new Map(reactions.slice(0, SHOWN).map(({ joint }): [string, number[]] => [joint, []]))
   frame.members.forEach(({ from, to }, n) => {
@@ -320,7 +321,13 @@ function reactionStep(frame: Frame, { reactions, loads, stiffness }: FrameSoluti
   const forceAt = (n: number, joint: string) => {
     const { bar, k, fixed } = part(n)
     const T = rotation(bar.cos, bar.sin)
-    const moved = times(T, bar.dofs.map((dof) => stiffness.displacements[dof]!))
+    const moved = times(
+      T,
+      bar.dofs.map((dof) => {
+        const at = movements[Math.floor(dof / 3)]!
+        return [at.right, at.up, at.turn ?? 0][dof % 3]!
+      }),
+    )
     const [N1, V1, M1, N2, V2, M2] = times(k, moved).map((force, r) => force + fixed[r]!) as [
       number, number, number, number, number, number,
     ]

@@ -1,7 +1,11 @@
 // Times one solve in a process of its own, so a run that takes too long or too
 // much memory can be stopped: node --import ./bench/ts.mjs bench/solve.ts frame 500
+import { readFileSync } from 'node:fs'
 import { solveBeam, solveFrame, solveTruss } from '../src/solver'
+import { startEngine } from '../src/solver/engine'
 import { beamOf, frameOf, trussOf } from './structures'
+
+startEngine(new WebAssembly.Module(readFileSync(new URL('../src/solver/engine.wasm', import.meta.url))))
 
 const [kind, size] = [process.argv[2], Number(process.argv[3])]
 const run = {

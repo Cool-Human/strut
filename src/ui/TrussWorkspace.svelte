@@ -18,8 +18,12 @@
   }
   let { editor, onpick, problem, ondismiss }: Props = $props()
 
+  // The truss and result on screen, which match.
+  const solved = $derived(
+    editor.shown.result?.ok ? { truss: editor.shown.project, solution: editor.shown.result } : null,
+  )
   // Only worked out while the panel is open.
-  const how = $derived(editor.result.ok ? explainTruss(editor.truss, editor.result) : null)
+  const how = $derived(solved ? explainTruss(solved.truss, solved.solution) : null)
 
   const TOOLS: [Tool, string][] = [
     ['move', 'Move'],
@@ -38,7 +42,7 @@
   })
 </script>
 
-<Workspace examples={TRUSS_EXAMPLES} current={editor.truss} {onpick} {problem} {ondismiss} working={editor.result.ok ? working : null}>
+<Workspace examples={TRUSS_EXAMPLES} current={editor.truss} {onpick} {problem} {ondismiss} working={solved ? working : null}>
   {#snippet tools()}
     <div class="tools" role="group" aria-label="Drawing tools">
       {#each TOOLS as [name, label] (name)}
@@ -53,7 +57,7 @@
 
   {#snippet side()}
     <TrussList {editor} />
-    {#if editor.result.ok}<TrussResults solution={editor.result} joints={editor.truss.joints} />{/if}
+    {#if solved}<TrussResults solution={solved.solution} joints={solved.truss.joints} />{/if}
     <details>
       <summary>Advanced</summary>
       <NumberField

@@ -108,19 +108,19 @@ export interface Solution {
   segments: Segment[]
   extremes: Extremes
   model: Model
-  /** The stiffness working, in degree-of-freedom order [v0, θ0, v1, θ1, …]. */
+  /** Movement of each node, in the order [v0, θ0, v1, θ1, …]. */
+  displacements: number[]
   stiffness: StiffnessWorking
 }
 
+/** What "Show me how" needs of the equations, in the solution's own order of degrees of freedom. */
 export interface StiffnessWorking {
-  K: number[][]
-  /** Equivalent nodal loads: the fixed-end forces with their signs reversed. */
-  F: number[]
   /** Indices of the unrestrained degrees of freedom. */
   free: number[]
-  displacements: number[]
-  /** K·u − F: non-zero only at restrained degrees of freedom. */
-  reactions: number[]
+  /** Equivalent nodal loads: the loads on the joints less the fixed-end forces. One per degree of freedom. */
+  load: number[]
+  /** Stiffness over the free degrees of freedom, or null for a structure too large to show. */
+  matrix: number[][] | null
 }
 
 export interface Problem {

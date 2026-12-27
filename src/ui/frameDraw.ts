@@ -27,7 +27,8 @@ export interface FrameDrawing {
   frame: Frame
   /** The loads on screen: factored ones for a combination. */
   loads: FrameLoad[]
-  result: FrameResult
+  /** Null while it is being worked out. */
+  result: FrameResult | null
   view: View
   selected: Part | null
   /** The joint a member is being drawn from. */
@@ -91,7 +92,7 @@ export function drawFrame(under: Context, over: Context, { frame, loads, result,
     if (load.moment !== 0) drawMoment(over, centre, used, load.moment)
   }
 
-  if (result.ok) {
+  if (result?.ok) {
     const joints = byName(frame.joints)
     for (const reaction of result.reactions) {
       drawReaction(over, joints.get(reaction.joint)!, reaction, at.get(reaction.joint)!, ways.get(reaction.joint)!)

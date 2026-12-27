@@ -64,7 +64,10 @@ for (const kind of kinds) {
     const note = (name, { ms, frozen }) => (out[name] = `${ms.toFixed(0)} (${frozen.toFixed(0)})`)
 
     try {
-      // Opening: hand the file to the app's own file box.
+      // Opening: hand the file to the app's own file box. First go to its mode, so
+      // that the results to wait for are not another example's.
+      await page.getByRole('button', { name: kind[0].toUpperCase() + kind.slice(1), exact: true }).click()
+      await page.getByRole('region', { name: 'Results' }).waitFor()
       const [chooser] = await Promise.all([
         page.waitForEvent('filechooser'),
         page.getByRole('button', { name: 'Open', exact: true }).click(),
@@ -116,6 +119,8 @@ for (const kind of kinds) {
         note('drag step', await page.evaluate(timed, { act: 'drag', until: 'results' }))
         await page.mouse.move(box.x + to.x, box.y + to.y)
         await page.mouse.up()
+        // Letting go solves once more. Let that finish before timing anything else.
+        await page.waitForTimeout(3000)
       }
 
       await page.evaluate(({ x, y }) => {

@@ -180,3 +180,21 @@ Where the spec left room, the simplest reasonable option was chosen.
   follow in the same way. Stiffness tables stop at 30 free movements, or 12 for frames.
 - **The structure is drawn once and kept.** Moving the pointer copies it and draws only
   what follows the pointer.
+- **One Rust engine solves beams, trusses and frames**, as one model with hinges and
+  held directions. TypeScript keeps the checks, names and words.
+- **The engine uses sparse Cholesky with node reordering, then corrects the answer
+  against the members themselves** in double-length arithmetic. Results are good to
+  nearly full precision even when axial stiffness is far larger than bending.
+- **It runs in a worker.** The screen always shows a structure with its own answer. If an
+  answer takes over 150 ms the numbers go and it says "Solving…". A drag that outruns
+  the solver follows a step behind.
+- **The WebAssembly file is built, not stored in the repository.** SIMD was tried and made
+  no difference.
+- **The old TypeScript solver is kept in `tests/reference/`** to compare against. It is not
+  in the app.
+- **The two solvers agree within 1e-9 of the largest value of each kind** on 3,303
+  generated structures. Two cases need care: where every value is zero there is nothing
+  to be relative to, and where two peaks are equal the solvers may pick different ones,
+  so the values are compared at the same place.
+- **"Show me how" for beams no longer writes a line for a shear zero that rounding puts at
+  the very end of a segment**, such as "−7.48x = 0, so x = 0 m".

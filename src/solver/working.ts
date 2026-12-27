@@ -2,7 +2,7 @@
 // beams use equilibrium alone; the rest show the stiffness method.
 import { fixedEndForces } from './fixedEnd'
 import { format } from './format'
-import { memberStiffness } from './stiffness'
+import { memberStiffness } from './terms'
 import type { Beam, Load, Model, Reaction, Segment, Solution } from './types'
 import { after, equation, more, rest, shown, SHOWN, sum, text, type Term, type WorkingBlock, type WorkingStep } from './writing'
 
@@ -162,8 +162,8 @@ const downward = (force: number, name: string): WorkingBlock[] =>
 // --- Statically indeterminate: the direct stiffness method ---
 
 function stiffnessSteps(beam: Beam, solution: Solution, unknowns: number): WorkingStep[] {
-  const { model, reactions, stiffness } = solution
-  const { K, F, free, displacements } = stiffness
+  const { model, reactions, stiffness, displacements } = solution
+  const { matrix, load: F, free } = stiffness
   const { nodes, members } = model
   const extra = unknowns - 2
   const at = nodeNumbers(model)
@@ -258,9 +258,9 @@ function stiffnessSteps(beam: Beam, solution: Solution, unknowns: number): Worki
                 kind: 'table',
                 caption: 'Stiffness of the free movements, and the load on each',
                 columns: [...free.map(dofName), 'Load'],
-                rows: free.map((r) => ({
+                rows: free.map((r, i) => ({
                   name: dofName(r),
-                  cells: [...free.map((c) => format(K[r]![c]!)), format(F[r]!)],
+                  cells: [...matrix![i]!.map(format), format(F[r]!)],
                 })),
               },
         ],
@@ -289,7 +289,8 @@ function stiffnessSteps(beam: Beam, solution: Solution, unknowns: number): Worki
       ...reactions.slice(0, SHOWN).flatMap((reaction) => {
         const node = at.get(reaction.x)!
         const show = (symbol: string, dof: number, value: number, unit: string) => {
-          const bending = K[dof]!.reduce((total, k, c) => total + k * displacements[c]!, 0)
+          // At a held movement, stiffness × movement is the reaction plus the load.
+          const bending = value + F[dof]!
           const fixed = -F[dof]!
           const plus = fixed < -5e-7 ? `− ${format(-fixed)}` : `+ ${format(fixed)}`
           return equation(`${symbol}_${nodeName(node)} = ${format(bending)} ${plus} = ${format(value)} ${unit}`)
@@ -377,7 +378,9 @@ function peakStep({ segments, extremes }: Solution): WorkingStep {
   const blocks: WorkingBlock[] = [
     text('The bending moment peaks where the shear is zero or changes sign, at an applied moment, or at an end of the beam.'),
   ]
-  const zeros = segments.filter(({ x0, x1, V0, w }) => x0 + V0 / w > x0 && x0 + V0 / w < x1)
+  // Inside the segment by more than rounding, so shear that is zero at an end
+  // is not written up as a place where it passes through zero.
+  const zeros = segments.filter(({ x0, x1, V0, w }) => x0 + V0 / w > x0 + 1e-9 && x0 + V0 / w < x1 - 1e-9)
   for (const segment of zeros.slice(0, SHOWN)) {
     const { x0, V0, w } = segment
     const x = x0 + V0 / w

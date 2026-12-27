@@ -1,9 +1,9 @@
-import { solveTruss, type Truss, type TrussResult } from '../solver'
+import { prepareTruss, type Truss, type TrussResult } from '../solver'
 import { ProjectEditor } from './projectEditor.svelte'
 import { hasPart, removePart, type Part } from './trussEdits'
 
 export class TrussEditor extends ProjectEditor<Truss, TrussResult, Part> {
-  protected solve = solveTruss
+  protected prepare = prepareTruss
   protected has = hasPart
   protected without = removePart
 

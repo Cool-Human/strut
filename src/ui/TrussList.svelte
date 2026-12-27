@@ -39,6 +39,12 @@
     editor.change(setJoint(truss, name, changes), `${name}-${Object.keys(changes)[0]}`)
   const onsettle = () => editor.settle()
 
+  /** Member forces by name, from the truss and result on screen. */
+  const forces = $derived.by(() => {
+    const { project, result } = editor.shown
+    return new Map(result?.ok ? project.members.map(({ from, to }, n) => [`${from} ${to}`, result.members[n]!.force]) : [])
+  })
+
   function lengthOf(from: string, to: string): number {
     const [a, b] = [from, to].map((name) => byName(truss.joints).get(name)!)
     return Math.hypot(a!.x - b!.x, a!.y - b!.y)
@@ -104,12 +110,12 @@
   {#if truss.members.length === 0}
     <p class="hint">None yet. Choose Member, then click two joints.</p>
   {/if}
-  {#each members as { item: { from, to }, index: n } (`${from} ${to}`)}
+  {#each members as { item: { from, to } } (`${from} ${to}`)}
     <div class={['item', { open: isMember(from, to) }]}>
       <button class="row" aria-expanded={isMember(from, to)} onclick={() => toggle({ kind: 'member', from, to }, isMember(from, to))}>
         <strong>{from}{to}</strong>
-        {#if editor.result.ok}
-          {@render forceOf(editor.result.members[n]!.force)}
+        {#if forces.has(`${from} ${to}`)}
+          {@render forceOf(forces.get(`${from} ${to}`)!)}
         {/if}
       </button>
       {#if isMember(from, to)}

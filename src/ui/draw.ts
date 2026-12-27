@@ -230,8 +230,8 @@ function drawDimensions(ctx: Context, beam: Beam, layout: Layout) {
   })
 }
 
-function drawReactions(ctx: Context, result: Result, layout: Layout) {
-  if (!result.ok) return
+function drawReactions(ctx: Context, result: Result | null, layout: Layout) {
+  if (!result?.ok) return
   // Letters match the ones used in the working.
   result.model.nodes.forEach((node, n) => {
     const isEnd = n === 0 || n === result.model.nodes.length - 1
@@ -250,7 +250,7 @@ function drawReactions(ctx: Context, result: Result, layout: Layout) {
   }
 }
 
-export function drawBeam(ctx: Context, beam: Beam, result: Result, layout: Layout, selected: Item | null) {
+export function drawBeam(ctx: Context, beam: Beam, result: Result | null, layout: Layout, selected: Item | null) {
   drawDimensions(ctx, beam, layout)
 
   const from = layout.toPx(0)

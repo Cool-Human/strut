@@ -4,61 +4,6 @@ import { evaluate, findExtremes, quadraticRoots, segmentsAt } from './diagrams'
 import type { FrameSegment, FrameSolution, MemberValues, SolvedFrameBar } from './frameTypes'
 import type { Extreme } from './types'
 
-/** The loads on one member, resolved along it and to its left. */
-export interface MemberLoads {
-  /** `a` is measured from the member's start. */
-  points: { a: number; along: number; across: number }[]
-  /** Uniform loads, kN/m. */
-  along: number
-  across: number
-}
-
-/**
- * `ends` are the forces on the member at its ends and `moved` their movements,
- * both in local order [u1, v1, t1, u2, v2, t2].
- */
-export function buildFrameSegments(
-  { length, EA, EI }: { length: number; EA: number; EI: number },
-  loads: MemberLoads,
-  ends: number[],
-  moved: number[],
-): FrameSegment[] {
-  const xs = [...new Set([0, length, ...loads.points.map((point) => point.a)])].sort((a, b) => a - b)
-  const p = loads.along
-  // Segment takes the uniform load positive towards the right-hand side.
-  const w = -loads.across
-
-  const chain = (slopeStart: number) => {
-    let N = -ends[0]!
-    let V = ends[1]!
-    const M = -ends[2]!
-    let at = { M, slope: slopeStart, y: moved[1]!, u: moved[0]! }
-    let end = at
-    const segments = xs.slice(0, -1).map((x0, n): FrameSegment => {
-      const x1 = xs[n + 1]!
-      for (const point of loads.points) {
-        if (point.a !== x0) continue
-        N -= point.along
-        V += point.across
-      }
-      const segment = { x0, x1, V0: V, M0: at.M, slope0: at.slope, y0: at.y, w, N0: N, p, u0: at.u }
-      const s = x1 - x0
-      const next = evaluate(segment, x1, EI)
-      end = { M: next.M, slope: next.slope, y: next.y, u: at.u + (N * s - (p * s ** 2) / 2) / EA }
-      at = end
-      V = next.V
-      N -= p * s
-      return segment
-    })
-    return { segments, endY: end.y }
-  }
-
-  // The start slope comes from where the ends are, not from how the joint
-  // turns, so it is right when the start is released.
-  const trial = chain(0)
-  return chain((moved[4]! - trial.endY) / length).segments
-}
-
 /** Axial force, shear, moment and movement just left and just right of x. */
 export function frameValuesAt(member: SolvedFrameBar, x: number): { left: MemberValues; right: MemberValues } {
   const pick = (segment: FrameSegment): MemberValues => {

@@ -52,15 +52,18 @@
     }
   }
   const status = $derived.by(() => {
-    if (!editor.result.ok) return editor.result.message
-    const isLoaded = editor.truss.joints.some((joint) => joint.right !== 0 || joint.down !== 0)
+    const { project, result } = editor.shown
+    if (!result) return editor.waiting
+    if (!result.ok) return result.message
+    const isLoaded = project.joints.some((joint) => joint.right !== 0 || joint.down !== 0)
     return isLoaded ? '' : 'No loads yet. Choose Load, then click a joint.'
   })
 
   function draw(under: CanvasRenderingContext2D, over: CanvasRenderingContext2D, { view, from }: Drawing) {
+    const { project, result } = editor.shown
     drawTruss(under, over, {
-      truss: editor.truss,
-      result: editor.result,
+      truss: project,
+      result,
       view,
       selected: editor.selected,
       from,
@@ -86,7 +89,8 @@
   label="The truss with its supports and loads. Joints and members can also be edited in the list."
 >
   {#snippet legend(view: View)}
-    {#if editor.result.ok && !status}
+    {const result = $derived(editor.shown.result)}
+    {#if result?.ok && !status}
       <div class="legend">
         <span><i style:background={FORCE_COLOURS.tension}></i>T: tension (+)</span>
         <span><i style:background={FORCE_COLOURS.compression}></i>C: compression (−)</span>
@@ -94,7 +98,7 @@
         <span>in kN</span>
         <label>
           <input type="checkbox" bind:checked={showDeflected} />
-          Deflected shape, exaggerated ×{exaggeration(editor.result, view.scale).toLocaleString('en-GB')}
+          Deflected shape, exaggerated ×{exaggeration(result, view.scale).toLocaleString('en-GB')}
         </label>
       </div>
     {/if}

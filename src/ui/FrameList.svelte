@@ -29,8 +29,15 @@
   const selected = $derived(editor.selected)
   const caseIndex = $derived(editor.caseIndex)
   const loads = $derived(caseIndex === null ? [] : frame.cases[caseIndex]!.loads)
+  /** The result on screen, and its members by name. */
+  const solved = $derived.by(() => {
+    const { project, result } = editor.shown
+    if (!result?.ok) return null
+    const members = new Map(project.members.map(({ from, to }, n) => [`${from} ${to}`, result.members[n]!]))
+    return { loads: result.loads, members }
+  })
   /** What rows describe: the factored loads while a combination is on screen. */
-  const shown = $derived(editor.result.ok ? totalLoads(editor.result.loads) : loads)
+  const shown = $derived(solved ? totalLoads(solved.loads) : loads)
   const SUPPORT_NAMES: Record<FrameSupport, string> = { pin: 'Pin', roller: 'Roller', fixed: 'Fixed' }
 
   const isJoint = (name: string) => selected?.kind === 'joint' && selected.name === name
@@ -78,11 +85,10 @@
     return [`(${format(x)}, ${format(y)})`, support && SUPPORT_NAMES[support], ...words].filter(Boolean).join(', ')
   }
 
-  function describeMember({ from, to, releaseFrom, releaseTo }: FrameBar, index: number): string {
+  function describeMember({ from, to, releaseFrom, releaseTo }: FrameBar): string {
     // With a diagram on screen the row gives that member's largest value.
-    if (editor.result.ok && show !== 'loads' && show !== 'deflected') {
-      return memberValueText(editor.result.members[index]!, show)
-    }
+    const member = solved?.members.get(`${from} ${to}`)
+    if (member && show !== 'loads' && show !== 'deflected') return memberValueText(member, show)
     const words = (shownOn.get(`${from} ${to}`) ?? []).flatMap((load) =>
       isOn(load, from, to) ? forces(load.right, load.down, load.type === 'uniform' ? 'kN/m' : 'kN') : [],
     )
@@ -173,12 +179,12 @@
   {#if frame.members.length === 0}
     <p class="hint">None yet. Choose Member, then click two joints.</p>
   {/if}
-  {#each members as { item: member, index: n } (`${member.from} ${member.to}`)}
+  {#each members as { item: member } (`${member.from} ${member.to}`)}
     {const { from, to } = $derived(member)}
     <div class={['item', { open: isMember(from, to) }]}>
       <button class="row" aria-expanded={isMember(from, to)} onclick={() => toggle({ kind: 'member', from, to }, isMember(from, to))}>
         <strong>{from}{to}</strong>
-        <span>{describeMember(member, n)}</span>
+        <span>{describeMember(member)}</span>
       </button>
       {#if isMember(from, to)}
         <div class="fields">

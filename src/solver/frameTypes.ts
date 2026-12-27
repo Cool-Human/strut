@@ -3,7 +3,7 @@
 // reactions and movements to the right, upward and anticlockwise. Each member
 // is read from its left end, or from the bottom if it is vertical.
 
-import type { Segment, Problem } from './types'
+import type { Segment, Problem, StiffnessWorking } from './types'
 
 /** What the user edits: rigid joints on a plane, joined by straight members. */
 export interface Frame {
@@ -120,15 +120,6 @@ export interface JointMovement {
   turn: number | null
 }
 
-export interface FrameStiffness {
-  /** Degrees of freedom are [right, up, turn] for each joint in turn. */
-  K: number[][]
-  F: number[]
-  /** Indices of the unrestrained degrees of freedom that have stiffness. */
-  free: number[]
-  displacements: number[]
-}
-
 export interface FrameSolution {
   ok: true
   /** In the same order as the frame's members. */
@@ -138,7 +129,8 @@ export interface FrameSolution {
   movements: JointMovement[]
   /** The loads solved for, with any factors already applied. */
   loads: FrameLoad[]
-  stiffness: FrameStiffness
+  /** Degrees of freedom are [right, up, turn] for each joint in turn. */
+  stiffness: StiffnessWorking
 }
 
 export type FrameResult = FrameSolution | Problem

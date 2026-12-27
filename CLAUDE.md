@@ -11,18 +11,23 @@ The current scope is in `SPEC-FRAMES.md` (2D frames). `SPEC.md` (beams) and `SPE
 
 ## Stack
 - Tauri (desktop), TypeScript, Vite, Svelte, HTML canvas
+- Rust solver engine using `faer`, compiled to WebAssembly and run in a worker. The desktop app uses the same WebAssembly
 - Vitest for tests
 - The same UI must also run as a plain web app
 - No network calls, accounts or telemetry
 
 ## Structure
-- `src/solver/`: pure TypeScript, no UI or Tauri imports
+- `crates/engine/`: the Rust engine. All solving arithmetic lives here: stiffness, sparse factorisation, stability, member forces. One model serves beams, trusses and frames. The buffer layouts are at the top of `lib.rs`
+- `src/solver/`: pure TypeScript, no UI or Tauri imports. Checks input, packs it for the engine, reads the answer, and writes diagrams and working in plain words
 - `src/ui/`: canvas and controls
 - `src/io/`: project save and load
-- `tests/`: solver verification
+- `tests/`: solver verification. `tests/reference/` is the old TypeScript solver, kept only to compare against
+- `bench/`: timings. Measure before claiming a gain
+
+`npm test`, `npm run dev` and `npm run build` build the engine first. They need Rust with the `wasm32-unknown-unknown` target.
 
 ## Units
-kN, m, kN·m, kN/m. E in GPa and I in m⁴ at input; convert to kN·m² inside the solver. Show deflection in mm. Frames take A in m².
+kN, m, kN·m, kN/m. E in GPa and I in m⁴ at input; convert to kN·m² when packing for the engine. Show deflection in mm. Frames take A in m².
 
 ## Sign conventions
 - Global axes: x to the right, y upward, rotation anticlockwise positive
@@ -41,7 +46,8 @@ kN, m, kN·m, kN/m. E in GPa and I in m⁴ at input; convert to kN·m² inside t
 - Get diagram values from equilibrium, including both sides of every jump
 - Find maxima where shear is zero or changes sign, not only at sample points
 - Report unstable structures in plain words; never show numbers for them
-- Every solver change needs a test with a hand-calculated answer
+- Every solver change needs a test with a hand-calculated answer. Engine changes must also pass `cargo test` and `tests/engine-match.test.ts`
+- What is on screen is always a structure with its own answer, never one structure beside another's numbers
 - Never edit an expected value just to make a test pass. Ask first.
 
 ## UI rules

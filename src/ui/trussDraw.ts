@@ -13,7 +13,8 @@ export const CROWDED = 300
 
 export interface TrussDrawing {
   truss: Truss
-  result: TrussResult
+  /** Null while it is being worked out. */
+  result: TrussResult | null
   view: View
   selected: Part | null
   /** The joint a member is being drawn from. */
@@ -37,7 +38,7 @@ export function drawTruss(under: Context, over: Context, { truss, result, view, 
     const [a, b] = [at.get(from)!, at.get(to)!]
     const isSelected = selected?.kind === 'member' && selected.from === from && selected.to === to
     if (isSelected) line(under, [[a.x, a.y], [b.x, b.y]], `${COLOURS.selected}33`, 18)
-    const kind = result.ok ? forceKind(result.members[n]!.force) : null
+    const kind = result?.ok ? forceKind(result.members[n]!.force) : null
     const width = kind === 'zero' ? 2.5 : 5
     const colour = kind ? FORCE_COLOURS[kind] : COLOURS.ink
     if (!isCrowded) return line(under, [[a.x, a.y], [b.x, b.y]], colour, width)
@@ -46,10 +47,10 @@ export function drawTruss(under: Context, over: Context, { truss, result, view, 
     else batches.set(colour, { colour, width, ends: [[a, b]] })
   })
   for (const { ends, colour, width } of batches.values()) lines(under, ends, colour, width)
-  if (result.ok && showDeflected) drawDeflected(under, truss, result, view)
+  if (result?.ok && showDeflected) drawDeflected(under, truss, result, view)
 
   for (const joint of truss.joints) drawJointLoads(over, joint, at.get(joint.name)!, ways.get(joint.name)!)
-  if (result.ok) {
+  if (result?.ok) {
     for (const reaction of result.reactions) {
       drawReaction(over, reaction, at.get(reaction.joint)!, hangs(ways.get(reaction.joint)!))
     }

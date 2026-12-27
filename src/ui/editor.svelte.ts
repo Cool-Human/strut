@@ -1,9 +1,9 @@
-import { solveBeam, type Beam, type Result } from '../solver'
+import { prepareBeam, type Beam, type Result } from '../solver'
 import { itemAt, removeItem, type Item } from './edits'
 import { ProjectEditor } from './projectEditor.svelte'
 
 export class Editor extends ProjectEditor<Beam, Result, Item> {
-  protected solve = solveBeam
+  protected prepare = prepareBeam
   protected has = (beam: Beam, item: Item) => itemAt(beam, item) !== undefined
   protected without = removeItem
 

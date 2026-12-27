@@ -276,7 +276,7 @@ const times = (factor: number) => (Math.abs(factor - 1) < 1e-9 ? '' : ` × ${rat
 function stiffnessSteps(truss: Truss, solution: TrussSolution): WorkingStep[] {
   const { joints } = truss
   const { members, displacements, reactions, EA } = solution
-  const { K, F, free } = solution.stiffness
+  const { matrix, load: F, free } = solution.stiffness
   const dofName = (dof: number) => `${dof % 2 === 0 ? 'u' : 'v'}_${joints[Math.floor(dof / 2)]!.name}`
   const moved = (dof: number) => displacements[Math.floor(dof / 2)]![dof % 2 === 0 ? 'right' : 'up']
   const at = new Map(joints.map((joint, n) => [joint.name, n]))
@@ -318,9 +318,9 @@ function stiffnessSteps(truss: Truss, solution: TrussSolution): WorkingStep[] {
                 kind: 'table',
                 caption: 'Stiffness of the free movements (kN/m), and the load on each (kN)',
                 columns: [...free.map(dofName), 'Load'],
-                rows: free.map((r) => ({
+                rows: free.map((r, i) => ({
                   name: dofName(r),
-                  cells: [...free.map((c) => format(K[r]![c]!)), format(F[r]!)],
+                  cells: [...matrix![i]!.map(format), format(F[r]!)],
                 })),
               },
         ],
