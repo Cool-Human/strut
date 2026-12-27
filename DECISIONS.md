@@ -111,3 +111,62 @@ Where the spec left room, the simplest reasonable option was chosen.
 - **Opening a file switches to Beam or Truss to suit it**, and leaves the other alone.
 - **The unsaved work warning covers both sides of the switch**, and names the one that
   is out of sight.
+
+# 2D frames
+
+## Solver
+- **A in m² and I in m⁴, as SPEC-FRAMES.md gives them.** Trusses keep mm² for area, so
+  their files mean the same as before.
+- **Members are read from the left end, or the bottom if vertical, whichever way they
+  were drawn.** Signs then do not depend on the order of drawing.
+- **Hinges use exact formulas rather than very small stiffness.** A released end has
+  exactly zero moment, so a mechanism is still found as unstable.
+- **Where every member end at a joint is hinged, and its support is not fixed, the joint
+  has no turning of its own.** A moment applied there has nothing to act on, so the app
+  asks for it to be removed or a hinge to be cleared.
+- **Shear deformation is ignored, as in Euler-Bernoulli theory.** Joints are points with
+  no size.
+- **A combination is solved with its factored loads.** The frame is linear, so this
+  gives the same answer as adding the factored results of each case.
+- **Frames and trusses share the checks on joints and members**, so half-drawn frames get
+  the same hints about the next step.
+
+## Verification
+- All expected values in SPEC-FRAMES.md were checked by hand and are correct. The working
+  is in the comments of `tests/frame-spec.test.ts`.
+- The three examples were also compared with a separate solver, written in another
+  language for this check. It cuts each member into eight pieces and gives each hinge
+  its own rotation. All 933 values, over every case and combination, agreed to within
+  rounding. That solver is not in the repository.
+
+## Loads
+- **Uniform loads are per metre of member, not per metre across.** A sloping member is
+  longer than its span, so it carries more in total than the same load on plan.
+- **Loads act right and down on the frame, not square to the member.** The solver splits
+  each load into parts along and across the member.
+- **Factors in combinations are typed by the user.** The user sees every factor, and no
+  IS code factors are built in.
+- **The examples use factors of 0 or 1 only.** This keeps them easy to check by hand.
+
+## Drawing
+- **One diagram at a time.** Examples start on Moment. A blank frame starts on Loads, so
+  the joints and loads are easy to see while drawing. Choosing any tool except Move also
+  switches to Loads.
+- **Trusses and frames share one drawing canvas**, so both draw and drag in the same way.
+- **The loads being edited belong to the case on screen.** While a combination is on
+  screen, its factored loads are shown and cannot be edited.
+
+## Results
+- **Largest movements are found anywhere along the members, not only at joints.** The
+  search looks for where the movement stops growing.
+- **Moment labels show the size only.** The side of the member shows which way it bends.
+- **A new combination starts with factor 1 for every case. A case added later starts at
+  0 in existing combinations.** Adding a case does not change old results until a factor
+  is typed.
+
+## Files
+- **Frames use file version 3. Beams stay at version 1 and trusses at version 2.** An
+  older copy of the app says it needs updating rather than misreading the file.
+- **A file with a mistake the app can explain still opens.** For example, a load placed
+  past the end of its member. The app says what is wrong when it solves the frame.
+- **A frame file opens on its first combination**, or its first case if it has none.
