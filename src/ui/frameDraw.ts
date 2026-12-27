@@ -16,7 +16,7 @@ import {
 import type { View } from './trussView'
 
 /** Room above the top joints for their loads, clear of the hint. */
-export const HEADROOM = 125
+export const HEADROOM = 155
 const RELEASE_AT = 21
 const UNIFORM_LENGTH = 24
 /** How far a load that runs along its member is set to one side. */
@@ -46,11 +46,7 @@ export function drawFrame(ctx: Context, { frame, loads, result, view, selected, 
     }),
   )
 
-  for (const joint of frame.joints) {
-    const centre = at.get(joint.name)!
-    if (joint.support === 'fixed') drawFixed(ctx, centre, fixedSide(frame, joint, at))
-    else drawJointSupport(ctx, { support: joint.support }, centre, hangs(frame, joint, at))
-  }
+  drawSupports(ctx, frame, at)
   for (const bar of frame.members) {
     const [a, b] = [at.get(bar.from)!, at.get(bar.to)!]
     const isSelected = selected?.kind === 'member' && selected.from === bar.from && selected.to === bar.to
@@ -99,6 +95,14 @@ export function drawFrame(ctx: Context, { frame, loads, result, view, selected, 
   for (const joint of frame.joints) {
     const isSelected = selected?.kind === 'joint' && selected.name === joint.name
     drawJoint(ctx, joint, at.get(joint.name)!, isSelected || pending?.from === joint.name)
+  }
+}
+
+export function drawSupports(ctx: Context, frame: Frame, at: Map<string, Point>) {
+  for (const joint of frame.joints) {
+    const centre = at.get(joint.name)!
+    if (joint.support === 'fixed') drawFixed(ctx, centre, fixedSide(frame, joint, at))
+    else drawJointSupport(ctx, { support: joint.support }, centre, hangs(frame, joint, at))
   }
 }
 
@@ -190,7 +194,7 @@ function drawMoment(ctx: Context, centre: Point, taken: Point[], moment: number)
 }
 
 /** Releases are small open circles on the member, clear of the joint. */
-function drawReleases(ctx: Context, bar: FrameBar, at: Map<string, Point>) {
+export function drawReleases(ctx: Context, bar: FrameBar, at: Map<string, Point>) {
   const ends = [
     { released: bar.releaseFrom, here: at.get(bar.from)!, there: at.get(bar.to)! },
     { released: bar.releaseTo, here: at.get(bar.to)!, there: at.get(bar.from)! },

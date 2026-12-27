@@ -17,6 +17,8 @@
     /** A member being drawn, from a joint to the pointer. */
     pending: { from: string; to: Point } | null
     pointer: Point | null
+    /** Whether a joint is being dragged. */
+    dragging: boolean
   }
 </script>
 
@@ -81,7 +83,7 @@
     const ctx = canvas.getContext('2d')!
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
     ctx.clearRect(0, 0, width, height)
-    draw(ctx, { view, pending: from && pointer ? { from, to: pointer } : null, pointer })
+    draw(ctx, { view, pending: from && pointer ? { from, to: pointer } : null, pointer, dragging: grabbed !== null })
   })
 
   const pointOf = (event: PointerEvent): Point => ({ x: event.offsetX, y: event.offsetY })

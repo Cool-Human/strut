@@ -16,12 +16,14 @@ interface Diagram {
   closes: boolean
 }
 
+export const DIAGRAM_COLOURS = { shear: '#1d5fd1', moment: '#7a35c9', deflection: '#0b6b64' }
+
 const DIAGRAMS: Diagram[] = [
   {
     title: 'Shear force',
     note: '',
     unit: 'kN',
-    colour: '#1d5fd1',
+    colour: DIAGRAM_COLOURS.shear,
     area: (layout) => layout.shear,
     value: (values) => values.V,
     up: 1,
@@ -31,7 +33,7 @@ const DIAGRAMS: Diagram[] = [
     title: 'Bending moment',
     note: 'drawn on the tension side: sagging (+) below, hogging (−) above',
     unit: 'kN·m',
-    colour: '#7a35c9',
+    colour: DIAGRAM_COLOURS.moment,
     area: (layout) => layout.moment,
     value: (values) => values.M,
     up: -1,
@@ -41,7 +43,7 @@ const DIAGRAMS: Diagram[] = [
     title: 'Deflected shape',
     note: 'exaggerated',
     unit: 'mm',
-    colour: '#0b6b64',
+    colour: DIAGRAM_COLOURS.deflection,
     area: (layout) => layout.deflection,
     value: (values) => values.y * 1000,
     up: 1,

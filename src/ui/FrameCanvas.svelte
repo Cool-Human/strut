@@ -4,12 +4,36 @@
 
 <script lang="ts">
   import DrawingBoard, { type BoardEdits, type Scene } from './DrawingBoard.svelte'
+  import { largestMovement, type FrameView } from './frameDiagrams'
+  import { drawFrameResult } from './frameDiagramDraw'
   import { drawFrame, HEADROOM } from './frameDraw'
   import { addJoint, addJointLoad, addMember, addUniform, moveJoint, nextGroup, toggleSupport } from './frameEdits'
   import type { FrameEditor } from './frameEditor.svelte'
   import type { Part } from './trussEdits'
+  import { FORCE_COLOURS, roundScale } from './trussForces'
+  import type { View } from './trussView'
 
-  let { editor, tool }: { editor: FrameEditor; tool: Tool } = $props()
+  interface Props {
+    editor: FrameEditor
+    tool: Tool
+    /** What is on screen. Without a solution it is the loads. */
+    show: FrameView
+    onshow: (show: FrameView) => void
+  }
+  let { editor, tool, show, onshow }: Props = $props()
+
+  const VIEWS: [FrameView, string][] = [
+    ['loads', 'Loads'],
+    ['axial', 'Axial'],
+    ['shear', 'Shear'],
+    ['moment', 'Moment'],
+    ['deflected', 'Deflected'],
+  ]
+  const combination = $derived(
+    editor.choice.kind === 'combination' ? editor.frame.combinations[editor.choice.index]!.name : null,
+  )
+  const factorFor = (view: View) =>
+    editor.result.ok ? roundScale(largestMovement(editor.result), view.scale).toLocaleString('en-GB') : ''
 
   const edits: BoardEdits = {
     addJoint(point) {
@@ -71,8 +95,13 @@
     return isUnloaded ? 'No loads yet. Choose Load, then click a joint or member.' : ''
   })
 
-  function draw(ctx: CanvasRenderingContext2D, { view, pending }: Scene) {
+  function draw(ctx: CanvasRenderingContext2D, { view, pending, pointer, dragging }: Scene) {
     const { frame, result, caseIndex } = editor
+    if (show !== 'loads' && result.ok) {
+      const reading = tool === 'move' && !dragging ? pointer : null
+      drawFrameResult(ctx, { frame, solution: result, show, view, selected: editor.selected, pointer: reading })
+      return
+    }
     drawFrame(ctx, {
       frame,
       // Without a solution there are only the case's own loads to show.
@@ -97,4 +126,61 @@
   {status}
   {draw}
   label="The frame with its supports and loads. Joints and members can also be edited in the list."
-/>
+>
+  {#snippet legend(view: View)}
+    <div class="show" role="group" aria-label="Show">
+      {#each VIEWS as [name, label] (name)}
+        <button aria-pressed={show === name} disabled={name !== 'loads' && !editor.result.ok} onclick={() => onshow(name)}>
+          {label}
+        </button>
+      {/each}
+    </div>
+    {#if show !== 'loads' && !status}
+      <div class="legend">
+        {#if combination}<span><strong>{combination}</strong></span>{/if}
+        {#if show === 'axial'}
+          <span><i style:background={FORCE_COLOURS.tension}></i>T: tension (+)</span>
+          <span><i style:background={FORCE_COLOURS.compression}></i>C: compression (−)</span>
+          <span>in kN</span>
+        {:else if show === 'shear'}
+          <span>Shear in kN. Positive is drawn above a member, or to the left of an upright one</span>
+        {:else if show === 'moment'}
+          <span>Moment in kN·m, drawn on the tension side</span>
+        {:else}
+          <span>Deflected shape, exaggerated ×{factorFor(view)}</span>
+        {/if}
+      </div>
+    {/if}
+  {/snippet}
+</DrawingBoard>
+
+<style>
+  .show {
+    position: absolute;
+    top: 44px;
+    left: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    max-width: calc(100% - 20px);
+  }
+  button {
+    padding: 3px 10px;
+    font-size: 13px;
+  }
+  button[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: #e6eefc;
+    color: #1d4fc4;
+    font-weight: 600;
+  }
+  /* On a phone the hint above wraps to as many as three lines. */
+  @media (max-width: 600px) {
+    .show {
+      top: 76px;
+    }
+    button {
+      padding: 3px 6px;
+    }
+  }
+</style>

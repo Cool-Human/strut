@@ -22,8 +22,11 @@ export const forceLabel = (force: number, unit = '') => `${format(force)}${unit}
 export const movement = ({ right, up }: { right: number; up: number }) => Math.hypot(right, up)
 
 /** A round number that makes the largest movement easy to see. */
-export function exaggeration(solution: TrussSolution, pixelsPerMetre: number): number {
-  const largest = Math.max(...solution.displacements.map(movement))
+export const exaggeration = (solution: TrussSolution, pixelsPerMetre: number) =>
+  roundScale(Math.max(...solution.displacements.map(movement)), pixelsPerMetre)
+
+/** The same for a largest movement given in metres. */
+export function roundScale(largest: number, pixelsPerMetre: number): number {
   if (largest === 0) return 1
   const wanted = 32 / (largest * pixelsPerMetre)
   const power = 10 ** Math.floor(Math.log10(wanted))

@@ -16,11 +16,12 @@
     uniformLoad,
     type PointLoad,
   } from './frameEdits'
+  import { memberValueText, type FrameView } from './frameDiagrams'
   import type { FrameEditor } from './frameEditor.svelte'
   import NumberField from './NumberField.svelte'
   import type { Part } from './trussEdits'
 
-  let { editor }: { editor: FrameEditor } = $props()
+  let { editor, show }: { editor: FrameEditor; show: FrameView } = $props()
 
   const frame = $derived(editor.frame)
   const selected = $derived(editor.selected)
@@ -52,7 +53,11 @@
     return [`(${format(x)}, ${format(y)})`, support && SUPPORT_NAMES[support], ...words].filter(Boolean).join(', ')
   }
 
-  function describeMember({ from, to, releaseFrom, releaseTo }: FrameBar): string {
+  function describeMember({ from, to, releaseFrom, releaseTo }: FrameBar, index: number): string {
+    // With a diagram on screen the row gives that member's largest value.
+    if (editor.result.ok && show !== 'loads' && show !== 'deflected') {
+      return memberValueText(editor.result.members[index]!, show)
+    }
     const words = shown.flatMap((load) =>
       isOn(load, from, to) ? forces(load.right, load.down, load.type === 'uniform' ? 'kN/m' : 'kN') : [],
     )
@@ -142,12 +147,12 @@
   {#if frame.members.length === 0}
     <p class="hint">None yet. Choose Member, then click two joints.</p>
   {/if}
-  {#each frame.members as member (`${member.from} ${member.to}`)}
+  {#each frame.members as member, n (`${member.from} ${member.to}`)}
     {const { from, to } = $derived(member)}
     <div class={['item', { open: isMember(from, to) }]}>
       <button class="row" aria-expanded={isMember(from, to)} onclick={() => toggle({ kind: 'member', from, to }, isMember(from, to))}>
         <strong>{from}{to}</strong>
-        <span>{describeMember(member)}</span>
+        <span>{describeMember(member, n)}</span>
       </button>
       {#if isMember(from, to)}
         <div class="fields">
