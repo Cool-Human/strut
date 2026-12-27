@@ -1,4 +1,5 @@
 import { valuesOn, type PointValues, type Solution } from '../solver'
+import { Boxes } from './boxes'
 import { COLOURS, line, text, type Context } from './draw'
 import { format } from '../solver/format'
 import type { Box, Layout } from './layout'
@@ -65,35 +66,44 @@ function forcePositions(solution: Solution): number[] {
   return [...new Set([...ends, ...peaks])].sort((a, b) => a - b)
 }
 
-/** Those, and the largest deflection. */
-export const keyPositions = (solution: Solution): number[] =>
-  [...new Set([...forcePositions(solution), solution.extremes.deflection.x])].sort((a, b) => a - b)
+const positions = new WeakMap<Solution, number[]>()
 
-export function drawDiagrams(ctx: Context, solution: Solution, layout: Layout, hover: number | null) {
-  if (hover !== null) {
-    const px = layout.toPx(hover)
-    ctx.setLineDash([4, 4])
-    line(ctx, [[px, layout.beamY + 8], [px, layout.height - 8]], COLOURS.soft, 1)
-    ctx.setLineDash([])
-    pill(ctx, `x = ${format(hover)} m`, px, layout.beamArea.top + layout.beamArea.height - 12, COLOURS.ink, layout)
+/** Those, and the largest deflection. */
+export function keyPositions(solution: Solution): number[] {
+  // Asked for on every pointer move, so kept with its solution.
+  let found = positions.get(solution)
+  if (!found) {
+    found = [...new Set([...forcePositions(solution), solution.extremes.deflection.x])].sort((a, b) => a - b)
+    positions.set(solution, found)
   }
-  for (const diagram of DIAGRAMS) drawDiagram(ctx, diagram, solution, layout, hover)
+  return found
 }
 
-function drawDiagram(
-  ctx: Context,
-  diagram: Diagram,
-  solution: Solution,
-  layout: Layout,
-  hover: number | null,
-) {
-  const { title, note, unit, colour, value, up, closes } = diagram
-  const { toPx } = layout
-  const box = diagram.area(layout)
-  const at = (x: number) => {
+/** Where a diagram was drawn, for reading values off it. */
+export interface Plot {
+  diagram: Diagram
+  top: number
+  toY: (value: number) => number
+  titleEnd: number
+}
+
+function valuesFor({ value }: Diagram, solution: Solution) {
+  return (x: number) => {
     const { left, right } = valuesOn(solution, x)
     return { left: value(left), right: value(right) }
   }
+}
+
+/** Draws the three diagrams. Their notes and values go on `labels`. */
+export function drawDiagrams(ctx: Context, labels: Context, solution: Solution, layout: Layout): Plot[] {
+  return DIAGRAMS.map((diagram) => drawDiagram(ctx, labels, diagram, solution, layout))
+}
+
+function drawDiagram(ctx: Context, labels: Context, diagram: Diagram, solution: Solution, layout: Layout): Plot {
+  const { title, note, unit, colour, up, closes } = diagram
+  const { toPx } = layout
+  const box = diagram.area(layout)
+  const at = valuesFor(diagram, solution)
 
   // Even steps for the curve, plus every key position so no peak is cut off.
   const steps = 120
@@ -105,9 +115,9 @@ function drawDiagram(
     return [[x, left], [x, right]]
   })
 
-  const heights = curve.map(([, v]) => v * up)
-  const top = Math.max(0, ...heights)
-  const bottom = Math.min(0, ...heights)
+  // Not Math.max(...), which runs out of stack on a very long beam.
+  const top = curve.reduce((most, [, v]) => Math.max(most, v * up), 0)
+  const bottom = curve.reduce((least, [, v]) => Math.min(least, v * up), 0)
   const isFlat = isZero(top) && isZero(bottom)
   // Leave room above for the title and all round for labels.
   const plotTop = box.top + 42
@@ -121,11 +131,10 @@ function drawDiagram(
   const titleEnd = 12 + ctx.measureText(`${title} (${unit})`).width
   ctx.font = '12px system-ui, sans-serif'
   const noteFits = titleEnd + 10 + ctx.measureText(note).width < layout.width - 8
-  if (note && noteFits && hover === null) {
-    text(ctx, note, titleEnd + 10, box.top + 14, { colour: COLOURS.soft, size: 12, align: 'left' })
-  }
 
-  const points = curve.map(([x, v]): [number, number] => [toPx(x), toY(v)])
+  const plotted = curve.map(([x, v]): [number, number] => [toPx(x), toY(v)])
+  // Far more points than pixels, as on a beam with thousands of spans.
+  const points = plotted.length > 4 * layout.width ? thinned(plotted) : plotted
   if (closes && !isFlat) {
     ctx.beginPath()
     points.forEach(([x, y]) => ctx.lineTo(x, y))
@@ -136,24 +145,56 @@ function drawDiagram(
   line(ctx, [[layout.left, axis], [layout.right, axis]], closes ? COLOURS.soft : COLOURS.line, 1)
   line(ctx, isFlat ? [[layout.left, axis], [layout.right, axis]] : points, colour, 2)
 
-  if (hover === null) {
-    if (isFlat) text(ctx, 'zero everywhere', layout.width / 2, axis - 12, { colour: COLOURS.soft })
-    else drawLabels(ctx, diagram, solution, layout, at, toY)
-    return
-  }
+  if (note && noteFits) text(labels, note, titleEnd + 10, box.top + 14, { colour: COLOURS.soft, size: 12, align: 'left' })
+  if (isFlat) text(labels, 'zero everywhere', layout.width / 2, axis - 12, { colour: COLOURS.soft })
+  else drawLabels(labels, diagram, solution, layout, at, toY)
+  return { diagram, top: box.top, toY, titleEnd }
+}
 
-  const { left, right } = at(hover)
-  const jumps = closes && !isZero(left - right)
-  for (const v of jumps ? [left, right] : [left]) {
-    ctx.beginPath()
-    ctx.arc(toPx(hover), toY(v), 4, 0, Math.PI * 2)
-    ctx.fillStyle = colour
-    ctx.fill()
+/**
+ * Keeps the first, highest, lowest and last point in each pixel column, which
+ * looks the same and is far quicker to draw.
+ */
+export function thinned(points: [number, number][]): [number, number][] {
+  const kept: [number, number][] = []
+  for (let start = 0, end = 0; start < points.length; start = end) {
+    const column = Math.floor(points[start]![0])
+    let [high, low] = [start, start]
+    for (end = start; end < points.length && Math.floor(points[end]![0]) === column; end++) {
+      if (points[end]![1] < points[high]![1]) high = end
+      if (points[end]![1] > points[low]![1]) low = end
+    }
+    for (const n of [...new Set([start, high, low, end - 1])].sort((a, b) => a - b)) kept.push(points[n]!)
   }
-  const words = jumps
-    ? `left ${format(left)}, right ${format(right)} ${unit}`
-    : `${format(closes ? left : Math.abs(left))} ${unit}${closes || isZero(left) ? '' : left < 0 ? ' down' : ' up'}`
-  pill(ctx, words, toPx(hover), box.top + 15, colour, layout, titleEnd + 8)
+  return kept
+}
+
+/** The line down the page at the position being read. It goes under the diagrams. */
+export function drawHoverLine(ctx: Context, layout: Layout, hover: number) {
+  const px = layout.toPx(hover)
+  ctx.setLineDash([4, 4])
+  line(ctx, [[px, layout.beamY + 8], [px, layout.height - 8]], COLOURS.soft, 1)
+  ctx.setLineDash([])
+  pill(ctx, `x = ${format(hover)} m`, px, layout.beamArea.top + layout.beamArea.height - 12, COLOURS.ink, layout)
+}
+
+/** The values at the position being read, over the diagrams. */
+export function drawHoverValues(ctx: Context, plots: Plot[], solution: Solution, layout: Layout, hover: number) {
+  for (const { diagram, top, toY, titleEnd } of plots) {
+    const { unit, colour, closes } = diagram
+    const { left, right } = valuesFor(diagram, solution)(hover)
+    const jumps = closes && !isZero(left - right)
+    for (const v of jumps ? [left, right] : [left]) {
+      ctx.beginPath()
+      ctx.arc(layout.toPx(hover), toY(v), 4, 0, Math.PI * 2)
+      ctx.fillStyle = colour
+      ctx.fill()
+    }
+    const words = jumps
+      ? `left ${format(left)}, right ${format(right)} ${unit}`
+      : `${format(closes ? left : Math.abs(left))} ${unit}${closes || isZero(left) ? '' : left < 0 ? ' down' : ' up'}`
+    pill(ctx, words, layout.toPx(hover), top + 15, colour, layout, titleEnd + 8)
+  }
 }
 
 /** Writes values at key positions, largest first, skipping any that collide. */
@@ -174,7 +215,7 @@ function drawLabels(
   }
   labels.sort((a, b) => Math.abs(b.value) - Math.abs(a.value))
 
-  const used: [number, number, number, number][] = []
+  const used = new Boxes<[number, number, number, number]>(64, 16)
   for (const { x, value, align } of labels) {
     if (isZero(value)) continue
     const words = closes ? format(value) : `${format(Math.abs(value))} mm ${value < 0 ? 'down' : 'up'}`
@@ -183,9 +224,15 @@ function drawLabels(
     const shift = align === 'right' ? -width - 5 : align === 'left' ? 5 : -width / 2
     const from = Math.min(Math.max(layout.toPx(x) + shift, 4), layout.width - width - 4)
     const y = toY(value) + (value * up > 0 ? -10 : 11)
-    const collides = used.some(([l, r, t, b]) => from < r + 4 && from + width > l - 4 && y - 8 < b && y + 8 > t)
+    const collides = used.some(
+      from - 4,
+      from + width + 4,
+      y - 8,
+      y + 8,
+      ([l, r, t, b]) => from < r + 4 && from + width > l - 4 && y - 8 < b && y + 8 > t,
+    )
     if (collides) continue
-    used.push([from, from + width, y - 8, y + 8])
+    used.add([from, from + width, y - 8, y + 8], from, from + width, y - 8, y + 8)
     text(ctx, words, from, y, { colour, align: 'left' })
   }
 }

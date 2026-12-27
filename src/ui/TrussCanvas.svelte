@@ -3,12 +3,12 @@
 </script>
 
 <script lang="ts">
-  import DrawingBoard, { type BoardEdits, type Scene } from './DrawingBoard.svelte'
-  import { drawTruss } from './trussDraw'
+  import DrawingBoard, { type BoardEdits, type Drawing, type Scene } from './DrawingBoard.svelte'
+  import { drawPending, drawTruss } from './trussDraw'
   import { addJoint, addJointLoad, addMember, moveJoint, toggleSupport, type Part } from './trussEdits'
   import { exaggeration, FORCE_COLOURS } from './trussForces'
   import type { TrussEditor } from './trussEditor.svelte'
-  import type { View } from './trussView'
+  import { byName, type View } from './trussView'
 
   let { editor, tool }: { editor: TrussEditor; tool: Tool } = $props()
 
@@ -57,15 +57,19 @@
     return isLoaded ? '' : 'No loads yet. Choose Load, then click a joint.'
   })
 
-  function draw(ctx: CanvasRenderingContext2D, { view, pending }: Scene) {
-    drawTruss(ctx, {
+  function draw(under: CanvasRenderingContext2D, over: CanvasRenderingContext2D, { view, from }: Drawing) {
+    drawTruss(under, over, {
       truss: editor.truss,
       result: editor.result,
       view,
       selected: editor.selected,
-      pending,
+      from,
       showDeflected,
     })
+  }
+
+  function drawPointer(ctx: CanvasRenderingContext2D, { view, pending }: Scene) {
+    if (pending) drawPending(ctx, view.toPx(byName(editor.truss.joints).get(pending.from)!), pending.to)
   }
 </script>
 
@@ -78,6 +82,7 @@
   {hint}
   {status}
   {draw}
+  {drawPointer}
   label="The truss with its supports and loads. Joints and members can also be edited in the list."
 >
   {#snippet legend(view: View)}

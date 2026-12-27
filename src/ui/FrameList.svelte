@@ -5,7 +5,6 @@
     addPointLoad,
     isOn,
     jointLoad,
-    memberLength,
     removeLoad,
     setJointLoad,
     setJointPlace,
@@ -20,7 +19,9 @@
   import { memberValueText, type FrameView } from './frameDiagrams'
   import type { FrameEditor } from './frameEditor.svelte'
   import NumberField from './NumberField.svelte'
+  import { LISTED, shortlist, showingDrawn } from './shortlist'
   import type { Part } from './trussEdits'
+  import { byName } from './trussView'
 
   let { editor, show }: { editor: FrameEditor; show: FrameView } = $props()
 
@@ -45,8 +46,31 @@
       down && `${format(Math.abs(down))} ${unit} ${down > 0 ? '↓' : '↑'}`,
     ].filter(Boolean)
 
+  /** The loads shown, by joint or by member, so no row searches them all. */
+  const shownOn = $derived.by(() => {
+    const on = new Map<string, typeof shown>()
+    for (const load of shown) {
+      const key = load.type === 'joint' ? load.joint : `${load.from} ${load.to}`
+      const own = on.get(key)
+      if (own) own.push(load)
+      else on.set(key, [load])
+    }
+    return on
+  })
+  const joints = $derived(
+    shortlist(frame.joints, selected?.kind === 'joint' ? frame.joints.findIndex((j) => j.name === selected.name) : -1),
+  )
+  const members = $derived(
+    shortlist(frame.members, selected?.kind === 'member' ? frame.members.findIndex((bar) => isMember(bar.from, bar.to)) : -1),
+  )
+
+  function lengthOf(from: string, to: string): number {
+    const [a, b] = [byName(frame.joints).get(from)!, byName(frame.joints).get(to)!]
+    return Math.hypot(b.x - a.x, b.y - a.y)
+  }
+
   function describeJoint({ name, x, y, support }: FrameJoint): string {
-    const own = shown.flatMap((load) => (load.type === 'joint' && load.joint === name ? [load] : []))
+    const own = (shownOn.get(name) ?? []).flatMap((load) => (load.type === 'joint' ? [load] : []))
     const words = own.flatMap(({ right, down, moment }) => [
       ...forces(right, down, 'kN'),
       moment && `${moment > 0 ? '↺' : '↻'} ${format(Math.abs(moment))} kN·m`,
@@ -59,11 +83,11 @@
     if (editor.result.ok && show !== 'loads' && show !== 'deflected') {
       return memberValueText(editor.result.members[index]!, show)
     }
-    const words = shown.flatMap((load) =>
+    const words = (shownOn.get(`${from} ${to}`) ?? []).flatMap((load) =>
       isOn(load, from, to) ? forces(load.right, load.down, load.type === 'uniform' ? 'kN/m' : 'kN') : [],
     )
     const hinges = [releaseFrom && from, releaseTo && to].filter(Boolean)
-    return [`${format(memberLength(frame, from, to))} m`, ...words, hinges.length && `hinge at ${hinges.join(' and ')}`]
+    return [`${format(lengthOf(from, to))} m`, ...words, hinges.length && `hinge at ${hinges.join(' and ')}`]
       .filter(Boolean)
       .join(', ')
   }
@@ -89,7 +113,7 @@
   {#if frame.joints.length === 0}
     <p class="hint">None yet. Choose Joint, then click the grid.</p>
   {/if}
-  {#each frame.joints as joint (joint.name)}
+  {#each joints as { item: joint } (joint.name)}
     <div class={['item', { open: isJoint(joint.name) }]}>
       <button class="row" aria-expanded={isJoint(joint.name)} onclick={() => toggle({ kind: 'joint', name: joint.name }, isJoint(joint.name))}>
         <strong>{joint.name}</strong>
@@ -141,6 +165,7 @@
       {/if}
     </div>
   {/each}
+  {#if frame.joints.length > LISTED}<p class="more">{showingDrawn(frame.joints.length)}</p>{/if}
 </section>
 
 <section aria-label="Members">
@@ -148,7 +173,7 @@
   {#if frame.members.length === 0}
     <p class="hint">None yet. Choose Member, then click two joints.</p>
   {/if}
-  {#each frame.members as member, n (`${member.from} ${member.to}`)}
+  {#each members as { item: member, index: n } (`${member.from} ${member.to}`)}
     {const { from, to } = $derived(member)}
     <div class={['item', { open: isMember(from, to) }]}>
       <button class="row" aria-expanded={isMember(from, to)} onclick={() => toggle({ kind: 'member', from, to }, isMember(from, to))}>
@@ -157,7 +182,7 @@
       </button>
       {#if isMember(from, to)}
         <div class="fields">
-          <span>{format(memberLength(frame, from, to))} m long</span>
+          <span>{format(lengthOf(from, to))} m long</span>
           {#if frame.groups.length > 1}
             <label class="choice">
               <span>Group</span>
@@ -232,9 +257,14 @@
       {/if}
     </div>
   {/each}
+  {#if frame.members.length > LISTED}<p class="more">{showingDrawn(frame.members.length)}</p>{/if}
 </section>
 
 <style>
+  .more {
+    margin: 4px 0 8px;
+    color: var(--soft);
+  }
   .hint {
     margin: 0;
     color: var(--soft);

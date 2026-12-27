@@ -77,8 +77,7 @@ export function valuesAt(segments: Segment[], EI: number, x: number): { left: Po
     const { V, M, y } = evaluate(segment, x, EI)
     return { V, M, y }
   }
-  const before = segments.find((s) => x > s.x0 && x <= s.x1)
-  const after = segments.find((s) => x >= s.x0 && x < s.x1)
+  const { before, after } = segmentsAt(segments, x)
   const left = before && pick(before)
   const right = after && pick(after)
   if (!left && !right) throw new RangeError(`x = ${x} is not on the beam`)
@@ -86,6 +85,24 @@ export function valuesAt(segments: Segment[], EI: number, x: number): { left: Po
   return {
     left: left ?? { V: 0, M: 0, y: right!.y },
     right: right ?? { V: 0, M: 0, y: left!.y },
+  }
+}
+
+/** The segments ending at or passing x, and starting at or passing x. */
+export function segmentsAt<T extends Segment>(segments: T[], x: number): { before?: T; after?: T } {
+  // Segments join end to end, so halve the list down to the one holding x.
+  let low = 0
+  let high = segments.length - 1
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (x <= segments[middle]!.x1) high = middle
+    else low = middle + 1
+  }
+  const first = segments[low]
+  const next = segments[low + 1]
+  return {
+    before: first && x > first.x0 && x <= first.x1 ? first : undefined,
+    after: [first, next].find((s) => s && x >= s.x0 && x < s.x1),
   }
 }
 
@@ -110,7 +127,8 @@ export function findExtremes(segments: Segment[], EI: number): Extremes {
 
   // Ignore rounding noise, so equal peaks report the leftmost one.
   const pick = (points: Extreme[], score: (value: number) => number) => {
-    const noise = 1e-9 * Math.max(...points.map((p) => Math.abs(p.value)))
+    // Not Math.max(...), which runs out of stack on a very long beam.
+    const noise = 1e-9 * points.reduce((most, p) => Math.max(most, Math.abs(p.value)), 0)
     return points.reduce((best, p) => (score(p.value) > score(best.value) + noise ? p : best))
   }
   return {
@@ -148,7 +166,7 @@ function zeroSlopes(segment: Segment, EI: number): number[] {
   })
 }
 
-function quadraticRoots(a: number, b: number, c: number): number[] {
+export function quadraticRoots(a: number, b: number, c: number): number[] {
   if (a === 0) return b === 0 ? [] : [-c / b]
   const d = b * b - 4 * a * c
   if (d < 0) return []

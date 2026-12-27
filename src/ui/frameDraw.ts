@@ -1,10 +1,11 @@
 import type { Frame, FrameBar, FrameJoint, FrameLoad, FrameReaction, FrameResult } from '../solver'
 import { format } from '../solver/format'
-import { arrow, COLOURS, hatch, line, text, turn, type Context } from './draw'
+import { arrow, COLOURS, hatch, line, lines, text, turn, type Context } from './draw'
 import type { Part, Point } from './trussEdits'
 import {
   ARROW,
-  directionsFrom,
+  CROWDED,
+  directionsByJoint,
   drawGrid,
   drawJoint,
   drawJointArrows,
@@ -13,7 +14,7 @@ import {
   JOINT_RADIUS,
   towards,
 } from './trussDraw'
-import type { View } from './trussView'
+import { byName, type View } from './trussView'
 
 /** Room above the top joints for their loads, clear of the hint. */
 export const HEADROOM = 155
@@ -29,80 +30,84 @@ export interface FrameDrawing {
   result: FrameResult
   view: View
   selected: Part | null
-  /** A member being drawn, from a joint to the pointer. */
-  pending: { from: string; to: Point } | null
+  /** The joint a member is being drawn from. */
+  from: string | null
 }
 
-export function drawFrame(ctx: Context, { frame, loads, result, view, selected, pending }: FrameDrawing) {
-  drawGrid(ctx, view)
+/** `under` and `over` are as for a truss. */
+export function drawFrame(under: Context, over: Context, { frame, loads, result, view, selected, from }: FrameDrawing) {
+  drawGrid(under, view)
   const at = new Map(frame.joints.map((joint) => [joint.name, view.toPx(joint)]))
+  const ways = directionsByJoint(frame, at)
   /** Ways out of each joint that are used by its members and support. */
   const taken = new Map(
     frame.joints.map((joint) => {
-      const ways = directionsFrom(frame, joint, at)
-      if (joint.support === 'fixed') ways.push(fixedSide(frame, joint, at))
-      else if (joint.support) ways.push({ x: 0, y: hangs(frame, joint, at) ? -1 : 1 })
-      return [joint.name, ways]
+      const own = ways.get(joint.name)!
+      if (!joint.support) return [joint.name, own]
+      const support = joint.support === 'fixed' ? fixedSide(own) : { x: 0, y: hangs(own) ? -1 : 1 }
+      return [joint.name, [...own, support]]
     }),
   )
 
-  drawSupports(ctx, frame, at)
+  drawSupports(under, frame, at, ways)
+  const ends: [Point, Point][] = []
   for (const bar of frame.members) {
     const [a, b] = [at.get(bar.from)!, at.get(bar.to)!]
     const isSelected = selected?.kind === 'member' && selected.from === bar.from && selected.to === bar.to
-    if (isSelected) line(ctx, [[a.x, a.y], [b.x, b.y]], `${COLOURS.selected}33`, 18)
-    line(ctx, [[a.x, a.y], [b.x, b.y]], COLOURS.ink, 4)
+    if (isSelected) line(under, [[a.x, a.y], [b.x, b.y]], `${COLOURS.selected}33`, 18)
+    if (frame.members.length > CROWDED) ends.push([a, b])
+    else line(under, [[a.x, a.y], [b.x, b.y]], COLOURS.ink, 4)
   }
-  for (const bar of frame.members) drawReleases(ctx, bar, at)
-  if (pending) {
-    const a = at.get(pending.from)!
-    ctx.setLineDash([6, 5])
-    line(ctx, [[a.x, a.y], [pending.to.x, pending.to.y]], COLOURS.selected, 2)
-    ctx.setLineDash([])
-  }
+  lines(under, ends, COLOURS.ink, 4)
+  for (const bar of frame.members) drawReleases(under, bar, at)
 
   // Uniform loads first, so point loads and moments stay on top.
   const points = loads.filter((load) => load.type === 'point')
+  const pointsOn = new Map<string, number[]>()
+  for (const point of points) {
+    const key = `${point.from} ${point.to}`
+    const on = pointsOn.get(key)
+    if (on) on.push(point.at)
+    else pointsOn.set(key, [point.at])
+  }
   for (const load of loads) {
     if (load.type !== 'uniform') continue
     const [a, b] = [at.get(load.from)!, at.get(load.to)!]
     const length = Math.hypot(b.x - a.x, b.y - a.y)
-    const pointsAt = points
-      .filter((point) => point.from === load.from && point.to === load.to)
-      .map((point) => (point.at * view.scale) / length)
-    drawParts(load, (size, way) => drawUniform(ctx, a, b, size, way, pointsAt))
+    const pointsAt = (pointsOn.get(`${load.from} ${load.to}`) ?? []).map((along) => (along * view.scale) / length)
+    drawParts(load, (size, way) => drawUniform(over, a, b, size, way, pointsAt))
   }
   for (const load of points) {
     const [a, b] = [at.get(load.from)!, at.get(load.to)!]
     const share = (load.at * view.scale) / Math.hypot(b.x - a.x, b.y - a.y)
     const tip = { x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share }
-    drawParts(load, (size, way) => drawPoint(ctx, a, b, tip, size, way))
+    drawParts(load, (size, way) => drawPoint(over, a, b, tip, size, way))
   }
   for (const load of loads) {
     if (load.type !== 'joint') continue
     const centre = at.get(load.joint)!
-    const ways = taken.get(load.joint)!
-    drawJointArrows(ctx, centre, ways, load.right, load.down)
-    if (load.moment !== 0) drawMoment(ctx, centre, ways, load.moment)
+    const used = taken.get(load.joint)!
+    drawJointArrows(over, centre, used, load.right, load.down)
+    if (load.moment !== 0) drawMoment(over, centre, used, load.moment)
   }
 
   if (result.ok) {
+    const joints = byName(frame.joints)
     for (const reaction of result.reactions) {
-      const joint = frame.joints.find(({ name }) => name === reaction.joint)!
-      drawReaction(ctx, frame, joint, reaction, at)
+      drawReaction(over, joints.get(reaction.joint)!, reaction, at.get(reaction.joint)!, ways.get(reaction.joint)!)
     }
   }
   for (const joint of frame.joints) {
     const isSelected = selected?.kind === 'joint' && selected.name === joint.name
-    drawJoint(ctx, joint, at.get(joint.name)!, isSelected || pending?.from === joint.name)
+    drawJoint(over, joint, at.get(joint.name)!, isSelected || from === joint.name)
   }
 }
 
-export function drawSupports(ctx: Context, frame: Frame, at: Map<string, Point>) {
+export function drawSupports(ctx: Context, frame: Frame, at: Map<string, Point>, ways: Map<string, Point[]>) {
   for (const joint of frame.joints) {
     const centre = at.get(joint.name)!
-    if (joint.support === 'fixed') drawFixed(ctx, centre, fixedSide(frame, joint, at))
-    else drawJointSupport(ctx, { support: joint.support }, centre, hangs(frame, joint, at))
+    if (joint.support === 'fixed') drawFixed(ctx, centre, fixedSide(ways.get(joint.name)!))
+    else drawJointSupport(ctx, { support: joint.support }, centre, hangs(ways.get(joint.name)!))
   }
 }
 
@@ -218,8 +223,7 @@ export function drawReleases(ctx: Context, bar: FrameBar, at: Map<string, Point>
 const SIDES: Point[] = [{ x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }, { x: 1, y: 0 }]
 
 /** The side most opposite to the joint's members, or below if two tie. */
-function fixedSide(frame: Frame, joint: FrameJoint, at: Map<string, Point>): Point {
-  const directions = directionsFrom(frame, joint, at)
+function fixedSide(directions: Point[]): Point {
   const scores = SIDES.map((side) => -directions.reduce((sum, d) => sum + d.x * side.x + d.y * side.y, 0))
   const best = Math.max(...scores)
   const winners = SIDES.filter((_, n) => scores[n]! > best - 1e-6)
@@ -240,10 +244,10 @@ function drawFixed(ctx: Context, { x, y }: Point, side: Point) {
 /** Forces and moment at a support, written outside it. */
 function drawReaction(
   ctx: Context,
-  frame: Frame,
   joint: FrameJoint,
   { right, up, moment }: FrameReaction,
-  at: Map<string, Point>,
+  centre: Point,
+  directions: Point[],
 ) {
   const words = [
     { size: up, sign: up < 0 ? '↓' : '↑', unit: 'kN' },
@@ -252,9 +256,7 @@ function drawReaction(
   ]
     .filter(({ size }) => Math.abs(size) >= 5e-7)
     .map(({ size, sign, unit }) => `${sign} ${format(Math.abs(size))} ${unit}`)
-  const side =
-    joint.support === 'fixed' ? fixedSide(frame, joint, at) : { x: 0, y: hangs(frame, joint, at) ? -1 : 1 }
-  const centre = at.get(joint.name)!
+  const side = joint.support === 'fixed' ? fixedSide(directions) : { x: 0, y: hangs(directions) ? -1 : 1 }
   const clear = joint.support === 'fixed' ? JOINT_RADIUS + 18 : JOINT_RADIUS + 42
 
   words.forEach((line, row) => {

@@ -12,6 +12,14 @@
     settle: () => void
   }
 
+  /** What changes only when the structure or the view does. */
+  export interface Drawing {
+    view: View
+    /** The joint a new member is being drawn from. */
+    from: string | null
+  }
+
+  /** What follows the pointer. */
   export interface Scene {
     view: View
     /** A member being drawn, from a joint to the pointer. */
@@ -40,13 +48,15 @@
     usesMembers?: boolean
     hint: (from: string | null) => string
     status: string
-    draw: (ctx: CanvasRenderingContext2D, scene: Scene) => void
+    /** Draws the structure: `under` and `over` a member being drawn, one canvas when there is none. */
+    draw: (under: CanvasRenderingContext2D, over: CanvasRenderingContext2D, drawing: Drawing) => void
+    drawPointer: (ctx: CanvasRenderingContext2D, scene: Scene) => void
     label: string
     legend?: Snippet<[View]>
     /** Pixels kept clear above the highest joint, if more than usual is needed. */
     headroom?: number
   }
-  let { layout, generation, tool, edits, onpart, usesMembers = false, hint, status, draw, label, legend, headroom }: Props =
+  let { layout, generation, tool, edits, onpart, usesMembers = false, hint, status, draw, drawPointer, label, legend, headroom }: Props =
     $props()
 
   let canvas: HTMLCanvasElement
@@ -75,15 +85,43 @@
 
   const from = $derived(start !== null && layout.joints.some((joint) => joint.name === start) ? start : null)
 
-  $effect(() => {
-    if (width === 0 || height === 0) return
-    const ratio = window.devicePixelRatio || 1
-    canvas.width = Math.round(width * ratio)
-    canvas.height = Math.round(height * ratio)
-    const ctx = canvas.getContext('2d')!
+  // The structure is drawn off screen and kept, so that moving the pointer
+  // only copies it and draws what follows the pointer.
+  const below = document.createElement('canvas')
+  const above = document.createElement('canvas')
+
+  function fresh(layer: HTMLCanvasElement, ratio: number) {
+    layer.width = Math.round(width * ratio)
+    layer.height = Math.round(height * ratio)
+    const ctx = layer.getContext('2d')!
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
-    ctx.clearRect(0, 0, width, height)
-    draw(ctx, { view, pending: from && pointer ? { from, to: pointer } : null, pointer, dragging: grabbed !== null })
+    return ctx
+  }
+
+  const drawn = $derived.by(() => {
+    if (width === 0 || height === 0) return null
+    const ratio = window.devicePixelRatio || 1
+    const under = fresh(below, ratio)
+    const over = from ? fresh(above, ratio) : under
+    draw(under, over, { view, from })
+    return { ratio, over: over === under ? null : above }
+  })
+
+  $effect(() => {
+    if (!drawn) return
+    const ctx = canvas.getContext('2d')!
+    if (canvas.width !== below.width || canvas.height !== below.height) {
+      canvas.width = below.width
+      canvas.height = below.height
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(below, 0, 0)
+    ctx.setTransform(drawn.ratio, 0, 0, drawn.ratio, 0, 0)
+    drawPointer(ctx, { view, pending: from && pointer ? { from, to: pointer } : null, pointer, dragging: grabbed !== null })
+    if (!drawn.over) return
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.drawImage(drawn.over, 0, 0)
   })
 
   const pointOf = (event: PointerEvent): Point => ({ x: event.offsetX, y: event.offsetY })

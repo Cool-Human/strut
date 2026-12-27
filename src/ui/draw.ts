@@ -43,6 +43,18 @@ export function line(ctx: Context, points: [number, number][], colour: string, w
   ctx.stroke()
 }
 
+/** Many straight lines of one colour and width, drawn as one path. */
+export function lines(ctx: Context, ends: [{ x: number; y: number }, { x: number; y: number }][], colour: string, width: number) {
+  ctx.beginPath()
+  for (const [a, b] of ends) {
+    ctx.moveTo(a.x, a.y)
+    ctx.lineTo(b.x, b.y)
+  }
+  ctx.strokeStyle = colour
+  ctx.lineWidth = width
+  ctx.stroke()
+}
+
 export function arrow(
   ctx: Context,
   from: { x: number; y: number },
@@ -151,7 +163,19 @@ function triangle(ctx: Context, x: number, y: number, height: number) {
   ctx.stroke()
 }
 
-function drawLoad(ctx: Context, loads: Load[], index: number, layout: Layout, colour: string) {
+/** Whether a label here would sit in a point load's arrow. `arrows` are sorted. */
+function isCrossed(arrows: number[], x: number): boolean {
+  let low = 0
+  let high = arrows.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (arrows[middle]! < x - 42) low = middle + 1
+    else high = middle
+  }
+  return low < arrows.length && arrows[low]! <= x + 42
+}
+
+function drawLoad(ctx: Context, loads: Load[], index: number, layout: Layout, colour: string, arrows: number[]) {
   const load = loads[index]!
   const { beamY, toPx } = layout
   const surface = beamY - 4
@@ -180,9 +204,8 @@ function drawLoad(ctx: Context, loads: Load[], index: number, layout: Layout, co
       else verticalArrow(ctx, x, bottom, top, colour, 1.3, 5)
     }
     // Step aside if a point load's arrow would run through the label.
-    const isClear = (x: number) => loads.every((l) => l.type !== 'point' || Math.abs(toPx(l.x) - x) > 42)
     const spots = [0.5, 0.25, 0.75].map((f) => from + (to - from) * f)
-    text(ctx, `${format(Math.abs(load.w))} kN/m`, spots.find(isClear) ?? spots[0]!, top - 9, { colour, bold: true })
+    text(ctx, `${format(Math.abs(load.w))} kN/m`, spots.find((x) => !isCrossed(arrows, x)) ?? spots[0]!, top - 9, { colour, bold: true })
   }
 }
 
@@ -244,9 +267,10 @@ export function drawBeam(ctx: Context, beam: Beam, result: Result, layout: Layou
   beam.supports.forEach((support) => drawSupport(ctx, support, layout, beam.length))
   // Distributed loads first, so point loads and moments stay on top.
   const order = beam.loads.map((_, n) => n).sort((a, b) => rank(beam.loads[a]!) - rank(beam.loads[b]!))
+  const arrows = beam.loads.flatMap((l) => (l.type === 'point' ? [layout.toPx(l.x)] : [])).sort((a, b) => a - b)
   for (const index of order) {
     const isSelected = selected?.kind === 'load' && selected.index === index
-    drawLoad(ctx, beam.loads, index, layout, isSelected ? COLOURS.selected : COLOURS.load)
+    drawLoad(ctx, beam.loads, index, layout, isSelected ? COLOURS.selected : COLOURS.load, arrows)
   }
   drawReactions(ctx, result, layout)
 }

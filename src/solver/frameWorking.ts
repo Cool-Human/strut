@@ -3,9 +3,9 @@
 import { format } from './format'
 import { applyLoads, fixedForces, localStiffness, readBar, rotation, times, type Bar } from './frame'
 import { findFramePeaks, frameValuesAt } from './frameMembers'
-import type { Frame, FrameSolution, FrameSupport, LoadChoice, SolvedFrameBar } from './frameTypes'
+import type { Frame, FrameLoad, FrameSolution, FrameSupport, LoadChoice, SolvedFrameBar } from './frameTypes'
 import { list } from './layout'
-import { equation, ratio, sum, text, type WorkingBlock, type WorkingStep } from './writing'
+import { equation, more, ratio, rest, shown, SHOWN, sum, text, type WorkingBlock, type WorkingStep } from './writing'
 
 /** More free movements than this make a table too wide to read. */
 const WIDEST_TABLE = 12
@@ -17,16 +17,12 @@ const atBothEnds = (axial: string, shear: string, moment: string) =>
 const barName = ({ start, end }: { start: string; end: string }) => start + end
 
 export function explainFrame(frame: Frame, choice: LoadChoice, solution: FrameSolution): WorkingStep[] {
-  const indexOf = new Map(frame.joints.map((joint, n) => [joint.name, n]))
-  const bars = frame.members.map((member) => readBar(member, frame.joints, indexOf, frame.groups))
-  // The solution's loads already carry any factors.
-  applyLoads(solution.loads, bars, indexOf)
-  const parts = bars.map((bar) => ({ bar, k: localStiffness(bar), fixed: fixedForces(bar) }))
+  const parts = partsOf(frame, solution.loads)
 
   return [
     ...(choice.kind === 'combination' ? [loadStep(frame, choice.index)] : []),
     countStep(frame, solution),
-    memberStep(bars),
+    memberStep(parts),
     fixedStep(parts),
     stiffnessStep(parts),
     assemblyStep(frame, solution),
@@ -42,6 +38,38 @@ interface Part {
   k: number[][]
   fixed: number[]
 }
+
+/** The solver's arithmetic for single members, worked out only when asked for. */
+function partsOf(frame: Frame, loads: FrameLoad[]) {
+  const indexOf = new Map(frame.joints.map((joint, n) => [joint.name, n]))
+  // Loads on each member, whichever way round they name it.
+  const onMember = new Map<string, FrameLoad[]>()
+  for (const load of loads) {
+    if (load.type === 'joint') continue
+    const key = [load.from, load.to].sort().join(' ')
+    const own = onMember.get(key)
+    if (own) own.push(load)
+    else onMember.set(key, [load])
+  }
+
+  const made: Part[] = []
+  const loadsOn = (n: number) => onMember.get([frame.members[n]!.from, frame.members[n]!.to].sort().join(' '))
+  const part = (n: number): Part => {
+    let found = made[n]
+    if (!found) {
+      const bar = readBar(frame.members[n]!, frame.joints, indexOf, frame.groups)
+      // The solution's loads already carry any factors.
+      applyLoads(loadsOn(n) ?? [], [bar], indexOf)
+      found = made[n] = { bar, k: localStiffness(bar), fixed: fixedForces(bar) }
+    }
+    return found
+  }
+  return { count: frame.members.length, part, loadsOn }
+}
+
+type Parts = ReturnType<typeof partsOf>
+
+const firstParts = ({ count, part }: Parts) => Array.from({ length: Math.min(count, SHOWN) }, (_, n) => part(n))
 
 function loadStep({ cases, combinations }: Frame, index: number): WorkingStep {
   const factors = combinations[index]?.factors ?? []
@@ -101,7 +129,7 @@ function releasedAt({ start, end, releaseStart, releaseEnd }: Bar): string[] {
   return [...(releaseStart ? [start] : []), ...(releaseEnd ? [end] : [])]
 }
 
-function memberStep(bars: Bar[]): WorkingStep {
+function memberStep(parts: Parts): WorkingStep {
   return {
     title: 'Describe each member',
     blocks: [
@@ -110,7 +138,7 @@ function memberStep(bars: Bar[]): WorkingStep {
         kind: 'table',
         caption: 'Members',
         columns: ['L (m)', 'cos', 'sin', 'EA ÷ L (kN/m)', 'EI (kN·m²)', 'Released at'],
-        rows: bars.map((bar) => ({
+        rows: firstParts(parts).map(({ bar }) => ({
           name: barName(bar),
           cells: [
             format(bar.length),
@@ -122,15 +150,31 @@ function memberStep(bars: Bar[]): WorkingStep {
           ],
         })),
       },
+      ...rest(parts.count, 'member'),
     ],
   }
 }
 
-function fixedStep(parts: Part[]): WorkingStep {
+function fixedStep({ count, part, loadsOn }: Parts): WorkingStep {
   const title = 'Hold every joint and find the fixed-end forces'
-  const loaded = parts.filter(
-    ({ bar: { loads } }) => loads.along !== 0 || loads.across !== 0 || loads.points.some((p) => p.along !== 0 || p.across !== 0),
-  )
+  // A member is loaded if its loads do not cancel out.
+  const loaded: Part[] = []
+  let total = 0
+  for (let n = 0; n < count; n++) {
+    const on = loadsOn(n)
+    if (!on) continue
+    // Past what is shown, only count.
+    if (loaded.length === SHOWN) {
+      if (on.some((load) => load.type !== 'joint' && (load.right !== 0 || load.down !== 0))) total++
+      continue
+    }
+    const found = part(n)
+    const { along, across, points } = found.bar.loads
+    if (along !== 0 || across !== 0 || points.some((p) => p.along !== 0 || p.across !== 0)) {
+      loaded.push(found)
+      total++
+    }
+  }
   if (loaded.length === 0) {
     return { title, blocks: [text('No member carries a load, so there are no fixed-end forces.')] }
   }
@@ -146,11 +190,12 @@ function fixedStep(parts: Part[]): WorkingStep {
         columns: atBothEnds('Axial', 'Shear', 'Moment'),
         rows: loaded.map(({ bar, fixed }) => ({ name: barName(bar), cells: fixed.map(format) })),
       },
+      ...rest(total, 'loaded member'),
     ],
   }
 }
 
-function stiffnessStep(parts: Part[]): WorkingStep {
+function stiffnessStep(parts: Parts): WorkingStep {
   return {
     title: 'Write each member’s stiffness',
     blocks: [
@@ -160,7 +205,7 @@ function stiffnessStep(parts: Part[]): WorkingStep {
         kind: 'table',
         caption: 'Stiffness terms of each member',
         columns: ['EA/L (kN/m)', 'Across (kN/m)', 'Across with turn (kN)', 'Turn (kN·m)', 'Far turn (kN·m)', 'Ends'],
-        rows: parts.map(({ bar, k }) => {
+        rows: firstParts(parts).map(({ bar, k }) => {
           const { releaseStart, releaseEnd } = bar
           // Read the turning terms at an end that is still joined.
           const turn = releaseStart ? 5 : 2
@@ -176,6 +221,7 @@ function stiffnessStep(parts: Part[]): WorkingStep {
           }
         }),
       },
+      ...rest(parts.count, 'member'),
     ],
   }
 }
@@ -216,7 +262,7 @@ function movementStep({ joints }: Frame, { movements }: FrameSolution): WorkingS
         kind: 'table',
         caption: 'Joint movements',
         columns: ['u (mm)', 'v (mm)', 'θ (10⁻³ rad)'],
-        rows: joints.map(({ name, support }, n) => {
+        rows: joints.slice(0, SHOWN).map(({ name, support }, n) => {
           const { right, up, turn } = movements[n]!
           return {
             name,
@@ -228,6 +274,7 @@ function movementStep({ joints }: Frame, { movements }: FrameSolution): WorkingS
           }
         }),
       },
+      ...rest(joints.length, 'joint'),
     ],
   }
 }
@@ -248,37 +295,45 @@ function forceStep({ members }: FrameSolution): WorkingStep {
         kind: 'table',
         caption: 'Member forces (kN and kN·m)',
         columns: atBothEnds('N', 'V', 'M'),
-        rows: members.map((bar) => ({ name: barName(bar), cells: endValues(bar) })),
+        rows: members.slice(0, SHOWN).map((bar) => ({ name: barName(bar), cells: endValues(bar) })),
       },
+      ...rest(members.length, 'member'),
     ],
   }
 }
 
-function reactionStep(frame: Frame, { reactions, loads, stiffness }: FrameSolution, parts: Part[]): WorkingStep {
-  // The force on each member end, turned into right, up and turn.
-  const ends = parts.map(({ bar, k, fixed }) => {
+function reactionStep(frame: Frame, { reactions, loads, stiffness }: FrameSolution, { part }: Parts): WorkingStep {
+  // The members at each support shown, and the load on each joint.
+  const at = new Map(reactions.slice(0, SHOWN).map(({ joint }): [string, number[]] => [joint, []]))
+  frame.members.forEach(({ from, to }, n) => {
+    at.get(from)?.push(n)
+    at.get(to)?.push(n)
+  })
+  const onJoint = new Map<string, [number, number, number]>()
+  for (const load of loads) {
+    if (load.type !== 'joint') continue
+    const [right, up, moment] = onJoint.get(load.joint) ?? [0, 0, 0]
+    onJoint.set(load.joint, [right + load.right, up - load.down, moment + load.moment])
+  }
+
+  // The force on one end of a member, turned into right, up and turn.
+  const forceAt = (n: number, joint: string) => {
+    const { bar, k, fixed } = part(n)
     const T = rotation(bar.cos, bar.sin)
     const moved = times(T, bar.dofs.map((dof) => stiffness.displacements[dof]!))
     const [N1, V1, M1, N2, V2, M2] = times(k, moved).map((force, r) => force + fixed[r]!) as [
       number, number, number, number, number, number,
     ]
     const turned = (N: number, V: number, M: number) => [N * bar.cos - V * bar.sin, N * bar.sin + V * bar.cos, M]
-    return { bar, start: turned(N1, V1, M1), end: turned(N2, V2, M2) }
-  })
+    return bar.start === joint ? turned(N1, V1, M1) : turned(N2, V2, M2)
+  }
 
-  const equations = reactions.flatMap(({ joint, type, right, up, moment }) => {
-    const here = ends.flatMap(({ bar, start, end }) =>
-      bar.start === joint ? [start] : bar.end === joint ? [end] : [],
-    )
-    const applied = loads.reduce<[number, number, number]>(
-      (total, load) =>
-        load.type === 'joint' && load.joint === joint
-          ? [total[0] + load.right, total[1] - load.down, total[2] + load.moment]
-          : total,
-      [0, 0, 0],
-    )
+  const equations = reactions.slice(0, SHOWN).flatMap(({ joint, type, right, up, moment }) => {
+    const here = at.get(joint)!.map((n) => forceAt(n, joint))
+    const applied = onJoint.get(joint) ?? [0, 0, 0]
     const show = (symbol: string, part: 0 | 1 | 2, value: number, unit: string) => {
-      const long = sum([...here.map((force) => ({ value: force[part]! })), { value: -applied[part] }])
+      const terms = here.map((force) => ({ value: force[part]! }))
+      const long = more(terms) ? `${sum(shown(terms))}${more(terms)}` : sum([...terms, { value: -applied[part] }])
       const short = format(value)
       return equation(`${symbol} = ${long === short ? '' : `${long} = `}${short} ${unit}`)
     }
@@ -296,6 +351,7 @@ function reactionStep(frame: Frame, { reactions, loads, stiffness }: FrameSoluti
         `At each support, add the forces at the member ends there, turned into the frame’s directions, and take away any load on the joint.${frame.joints.some((j) => j.support === 'fixed') ? ' A fixed support also gives a moment.' : ''}`,
       ),
       ...equations,
+      ...rest(reactions.length, 'support'),
     ],
   }
 }
@@ -321,11 +377,12 @@ function shearZeros(member: SolvedFrameBar): { x: number; M: number }[] {
 }
 
 function peakStep(solution: FrameSolution): WorkingStep {
-  const zeros = solution.members.flatMap((member) =>
-    shearZeros(member).map(({ x, M }) =>
+  const found = solution.members.flatMap((member) => shearZeros(member).map((zero) => ({ member, ...zero })))
+  const zeros = found
+    .slice(0, SHOWN)
+    .map(({ member, x, M }) =>
       equation(`${barName(member)}: shear passes through zero ${format(x)} m from ${member.start}, where M = ${format(M)} kN·m`),
-    ),
-  )
+    )
   const { moment } = findFramePeaks(solution)
   const largest = () => {
     if (!moment) return text('The bending moment is zero everywhere.')
@@ -339,6 +396,7 @@ function peakStep(solution: FrameSolution): WorkingStep {
     blocks: [
       text('The bending moment peaks where the shear passes through zero, at an applied moment, or at an end of a member.'),
       ...zeros,
+      ...rest(found.length, 'point'),
       largest(),
     ],
   }

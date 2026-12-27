@@ -52,18 +52,34 @@ export function keepOrFit(view: View, truss: Sketch, top = EDGE.top): View {
   return isInside && !isTooSmall ? view : fitted
 }
 
+const named = new WeakMap<Sketch['joints'], Map<string, Sketch['joints'][number]>>()
+
+/**
+ * Joints by name, made once for a list of joints. Lists are never changed in
+ * place, so it stays right.
+ */
+export function byName<J extends Sketch['joints'][number]>(joints: readonly J[]): Map<string, J> {
+  let found = named.get(joints)
+  if (!found) named.set(joints, (found = new Map(joints.map((joint) => [joint.name, joint]))))
+  return found as Map<string, J>
+}
+
 /** Finds what is under the pointer. Joints sit on top of members. */
 export function partAt(truss: Sketch, view: View, px: Point): Part | null {
-  const nearest = truss.joints
-    .map((joint) => {
-      const at = view.toPx(joint)
-      return { name: joint.name, gap: Math.hypot(at.x - px.x, at.y - px.y) }
-    })
-    .sort((a, b) => a.gap - b.gap)[0]
-  if (nearest && nearest.gap <= 17) return { kind: 'joint', name: nearest.name }
+  let nearest: string | null = null
+  let gap = 17
+  for (const joint of truss.joints) {
+    const at = view.toPx(joint)
+    const next = Math.hypot(at.x - px.x, at.y - px.y)
+    // The first of two at the same distance wins.
+    if (next < gap || (nearest === null && next === gap)) [nearest, gap] = [joint.name, next]
+  }
+  if (nearest !== null) return { kind: 'joint', name: nearest }
 
-  const at = new Map(truss.joints.map((joint) => [joint.name, view.toPx(joint)]))
-  const bar = truss.members.find(({ from, to }) => distanceToLine(px, at.get(from)!, at.get(to)!) <= 8)
+  const joints = byName(truss.joints)
+  const bar = truss.members.find(
+    ({ from, to }) => distanceToLine(px, view.toPx(joints.get(from)!), view.toPx(joints.get(to)!)) <= 8,
+  )
   return bar ? { kind: 'member', from: bar.from, to: bar.to } : null
 }
 

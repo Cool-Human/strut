@@ -3,7 +3,7 @@
 import { format } from './format'
 import { direction } from './layout'
 import type { Bar, Joint, Truss, TrussSolution } from './trussTypes'
-import { after, equation, ratio, sum, text, type Term, type WorkingBlock, type WorkingStep } from './writing'
+import { after, equation, more, ratio, rest, shown, SHOWN, sum, text, type Term, type WorkingBlock, type WorkingStep } from './writing'
 
 export interface TrussWorking {
   method: 'joints' | 'stiffness'
@@ -19,6 +19,9 @@ export function explainTruss(truss: Truss, solution: TrussSolution): TrussWorkin
     ? { method: 'joints', steps: [countStep(truss, solution, true), ...joints] }
     : { method: 'stiffness', steps: [countStep(truss, solution, false), ...stiffnessSteps(truss, solution)] }
 }
+
+/** Wider than this, the table of free movements cannot be read. */
+const WIDEST_TABLE = 30
 
 const barName = ({ from, to }: Bar) => from + to
 const forceName = (bar: Bar) => `F_${barName(bar)}`
@@ -38,8 +41,9 @@ function countStep({ joints, members }: Truss, { isDeterminate }: TrussSolution,
     title: 'Count the unknowns',
     blocks: [
       text(
-        `There are ${members.length} member forces and ${reactions.length} reaction parts (${reactions.join(', ')}), so ${unknowns} unknowns.`,
+        `There are ${members.length} member forces and ${reactions.length} reaction parts (${reactions.slice(0, SHOWN).join(', ')}${reactions.length > SHOWN ? ', …' : ''}), so ${unknowns} unknowns.`,
       ),
+      ...rest(reactions.length, 'reaction part'),
       text(`Each joint gives two equations, across and up. ${joints.length} joints give ${equations}.`),
       !isDeterminate
         ? text(
@@ -64,19 +68,26 @@ interface Unknown {
   isMember: boolean
 }
 
-/** Works through the joints, or returns null if it gets stuck. */
+/**
+ * Works through the joints, or returns null if it gets stuck. After the first
+ * joints it only follows which forces become known, to see whether it sticks.
+ */
 function methodOfJoints(truss: Truss): WorkingStep[] | null {
+  const { joints } = truss
   const known = new Map<string, number>()
   const steps = supportSteps(truss, known)
-  const byName = new Map(truss.joints.map((joint) => [joint.name, joint]))
-  const waiting = new Set(truss.joints)
+  const byName = new Map(joints.map((joint) => [joint.name, joint]))
+  const numberOf = new Map(joints.map((joint, n) => [joint.name, n]))
+  const barsAt = new Map(joints.map((joint): [string, Bar[]] => [joint.name, []]))
+  for (const bar of truss.members) {
+    barsAt.get(bar.from)!.push(bar)
+    barsAt.get(bar.to)!.push(bar)
+  }
 
   const unknownsAt = (joint: Joint): Unknown[] => {
-    const members = truss.members.flatMap((bar): Unknown[] => {
-      const other = bar.from === joint.name ? bar.to : bar.to === joint.name ? bar.from : null
-      if (other === null) return []
-      const { cos, sin } = direction(joint, byName.get(other)!)
-      return [{ symbol: forceName(bar), cos, sin, isMember: true }]
+    const members = barsAt.get(joint.name)!.map((bar): Unknown => {
+      const { cos, sin } = direction(joint, byName.get(bar.from === joint.name ? bar.to : bar.from)!)
+      return { symbol: forceName(bar), cos, sin, isMember: true }
     })
     const reactions = reactionNames(joint).map(
       (symbol): Unknown => ({
@@ -88,25 +99,66 @@ function methodOfJoints(truss: Truss): WorkingStep[] | null {
     )
     return [...members, ...reactions]
   }
+  const openAt = (all: Unknown[]) => all.filter(({ symbol }) => !known.has(symbol))
 
-  while (waiting.size > 0) {
-    const next = [...waiting]
-      .map((joint) => {
-        const all = unknownsAt(joint)
-        return { joint, all, open: all.filter(({ symbol }) => !known.has(symbol)) }
-      })
-      .filter(({ open }) => open.length <= 2 && isSolvable(open))
-      // A joint with something left to find comes before one that only checks.
-      .sort((a, b) => Number(a.open.length === 0) - Number(b.open.length === 0))[0]
-    if (!next) return null
-    waiting.delete(next.joint)
-    if (next.open.length > 0) {
-      const isFirst = !steps.some((step) => step.title.startsWith('Joint'))
-      steps.push(jointStep(next.joint, next.all, next.open, known, isFirst))
-    }
-    if (next.open.length === 0 && waiting.size === 0) steps.push(checkStep(next.joint))
+  const done = new Set<number>()
+  // Joints that can be worked on now, taken in the order they are listed.
+  const ready = new Queue()
+  const offer = (n: number) => {
+    const open = openAt(unknownsAt(joints[n]!))
+    if (!done.has(n) && open.length > 0 && open.length <= 2 && isSolvable(open)) ready.add(n)
   }
+  joints.forEach((_, n) => offer(n))
+
+  let worked = 0
+  for (let n = ready.take(); n !== undefined; n = ready.take()) {
+    const joint = joints[n]!
+    const all = unknownsAt(joint)
+    const open = openAt(all)
+    // Its neighbours may have settled everything while it waited.
+    if (done.has(n) || open.length === 0) continue
+    done.add(n)
+    if (worked < SHOWN) steps.push(jointStep(joint, all, open, known, worked === 0))
+    else for (const { symbol } of open) known.set(symbol, 0)
+    worked++
+    for (const bar of barsAt.get(joint.name)!) offer(numberOf.get(bar.from === joint.name ? bar.to : bar.from)!)
+  }
+
+  // What is left either has nothing to find, or cannot be worked out.
+  const left = joints.filter((_, n) => !done.has(n))
+  if (left.some((joint) => openAt(unknownsAt(joint)).length > 0)) return null
+  const last = left.at(-1)
+  if (last && worked < SHOWN) steps.push(checkStep(last))
+  const unshown = worked + (last ? 1 : 0)
+  if (unshown > SHOWN) steps.at(-1)!.blocks.push(...rest(joints.length, 'joint'))
   return steps
+}
+
+/** Numbers handed out smallest first. */
+class Queue {
+  #heap: number[] = []
+
+  add(value: number) {
+    const heap = this.#heap
+    let n = heap.length
+    for (let up = (n - 1) >> 1; n > 0 && heap[up]! > value; n = up, up = (n - 1) >> 1) heap[n] = heap[up]!
+    heap[n] = value
+  }
+
+  take(): number | undefined {
+    const heap = this.#heap
+    const first = heap[0]
+    const last = heap.pop()!
+    if (heap.length === 0) return first
+    let n = 0
+    for (let down = 1; down < heap.length; n = down, down = 2 * n + 1) {
+      if (down + 1 < heap.length && heap[down + 1]! < heap[down]!) down++
+      if (heap[down]! >= last) break
+      heap[n] = heap[down]!
+    }
+    heap[n] = last
+    return first
+  }
 }
 
 /** Two unknowns in one straight line cannot be told apart. */
@@ -146,17 +198,20 @@ function supportSteps({ joints }: Truss, known: Map<string, number>): WorkingSte
       title: 'Find the reactions',
       blocks: [
         text(`Look at the whole truss. Take moments about ${pin.name}, anticlockwise positive:`),
-        equation(`${after(`${span < 0 ? '−' : ''}${roller.name}_y × ${format(Math.abs(span))}`, turning)} = 0`),
+        equation(`${after(`${span < 0 ? '−' : ''}${roller.name}_y × ${format(Math.abs(span))}`, shown(turning))}${more(turning)} = 0`),
         equation(`${roller.name}_y = ${format(rollerUp)} kN`),
         text('Add up the forces across, right positive, then up:'),
-        equation(`${after(`${pin.name}_x`, loads('right', 1))} = 0, so ${pin.name}_x = ${format(-rightward)} kN`),
+        equation(`${long(`${pin.name}_x`, loads('right', 1))} = 0, so ${pin.name}_x = ${format(-rightward)} kN`),
         equation(
-          `${after(`${pin.name}_y + ${roller.name}_y`, loads('down', -1))} = 0, so ${pin.name}_y = ${format(downward - rollerUp)} kN`,
+          `${long(`${pin.name}_y + ${roller.name}_y`, loads('down', -1))} = 0, so ${pin.name}_y = ${format(downward - rollerUp)} kN`,
         ),
       ],
     },
   ]
 }
+
+/** As `after`, cut short when there are very many terms. */
+const long = (unknown: string, terms: Term[]) => `${after(unknown, shown(terms))}${more(terms)}`
 
 function jointStep(joint: Joint, all: Unknown[], open: Unknown[], known: Map<string, number>, isFirst: boolean): WorkingStep {
   const load = { across: joint.right, up: -joint.down }
@@ -223,7 +278,7 @@ function stiffnessSteps(truss: Truss, solution: TrussSolution): WorkingStep[] {
   const { members, displacements, reactions, EA } = solution
   const { K, F, free } = solution.stiffness
   const dofName = (dof: number) => `${dof % 2 === 0 ? 'u' : 'v'}_${joints[Math.floor(dof / 2)]!.name}`
-  const moved = displacements.flatMap(({ right, up }) => [right, up])
+  const moved = (dof: number) => displacements[Math.floor(dof / 2)]![dof % 2 === 0 ? 'right' : 'up']
   const at = new Map(joints.map((joint, n) => [joint.name, n]))
 
   const steps: WorkingStep[] = [
@@ -236,11 +291,12 @@ function stiffnessSteps(truss: Truss, solution: TrussSolution): WorkingStep[] {
           kind: 'table',
           caption: 'Members',
           columns: ['L (m)', 'cos', 'sin', 'EA ÷ L (kN/m)'],
-          rows: members.map((bar) => ({
+          rows: members.slice(0, SHOWN).map((bar) => ({
             name: barName(bar),
             cells: [format(bar.length), ratio(bar.cos), ratio(bar.sin), format(EA / bar.length)],
           })),
         },
+        ...rest(members.length, 'member'),
       ],
     },
   ]
@@ -256,25 +312,35 @@ function stiffnessSteps(truss: Truss, solution: TrussSolution): WorkingStep[] {
         title: 'Add the members together',
         blocks: [
           text('Each joint can move right (u) and up (v), unless a support stops it. A member adds EA ÷ L × cos² for u, × sin² for v, and × cos × sin between them, at both its ends. The same terms with the sign reversed link one end to the other.'),
-          {
-            kind: 'table',
-            caption: 'Stiffness of the free movements (kN/m), and the load on each (kN)',
-            columns: [...free.map(dofName), 'Load'],
-            rows: free.map((r) => ({
-              name: dofName(r),
-              cells: [...free.map((c) => format(K[r]![c]!)), format(F[r]!)],
-            })),
-          },
+          free.length > WIDEST_TABLE
+            ? text(`There are ${free.length} equations, too many to show as a table.`)
+            : {
+                kind: 'table',
+                caption: 'Stiffness of the free movements (kN/m), and the load on each (kN)',
+                columns: [...free.map(dofName), 'Load'],
+                rows: free.map((r) => ({
+                  name: dofName(r),
+                  cells: [...free.map((c) => format(K[r]![c]!)), format(F[r]!)],
+                })),
+              },
         ],
       },
       {
         title: 'Solve for the movements',
         blocks: [
           text('Stiffness × movement = load. Solving those equations gives:'),
-          ...free.map((dof) => equation(`${dofName(dof)} = ${format(moved[dof]! * 1000)} mm`)),
+          ...free.slice(0, SHOWN).map((dof) => equation(`${dofName(dof)} = ${format(moved(dof) * 1000)} mm`)),
+          ...rest(free.length, 'movement'),
         ],
       },
     )
+  }
+
+  // How each member pulls on the joints at its ends.
+  const pullsAt = new Map(joints.map((joint): [string, { force: number; cos: number; sin: number }[]] => [joint.name, []]))
+  for (const { from, to, force, cos, sin } of members) {
+    pullsAt.get(from)!.push({ force, cos, sin })
+    pullsAt.get(to)!.push({ force, cos: -cos, sin: -sin })
   }
 
   steps.push(
@@ -282,32 +348,29 @@ function stiffnessSteps(truss: Truss, solution: TrussSolution): WorkingStep[] {
       title: 'Find the member forces',
       blocks: [
         text('A member’s stretch is how far its ends move apart along its own line. Force = stiffness × stretch.'),
-        ...members.map((bar) => {
+        ...members.slice(0, SHOWN).map((bar) => {
           const [i, j] = [displacements[at.get(bar.from)!]!, displacements[at.get(bar.to)!]!]
           const stretch = (j.right - i.right) * bar.cos + (j.up - i.up) * bar.sin
           return equation(
             `${forceName(bar)} = ${format(EA / bar.length)} kN/m × ${format(stretch * 1000)} mm ÷ 1,000 = ${format(bar.force)}${nature(bar.force)}`,
           )
         }),
+        ...rest(members.length, 'member'),
       ],
     },
     {
       title: 'Find the reactions',
       blocks: [
         text('At each support, the reaction balances the members and any load there.'),
-        ...reactions.flatMap((reaction): WorkingBlock[] => {
+        ...reactions.slice(0, SHOWN).flatMap((reaction): WorkingBlock[] => {
           const joint = joints[at.get(reaction.joint)!]!
-          const pulls = members.flatMap((bar) => {
-            if (bar.from === joint.name) return [{ force: bar.force, cos: bar.cos, sin: bar.sin }]
-            if (bar.to === joint.name) return [{ force: bar.force, cos: -bar.cos, sin: -bar.sin }]
-            return []
-          })
+          const pulls = pullsAt.get(joint.name)!
           const show = (symbol: string, part: 'cos' | 'sin', loadPart: number, value: number) => {
             const terms = pulls.map((pull) => ({
               value: Math.abs(pull[part]) < 1e-9 ? 0 : -pull.force * Math.sign(pull[part]),
               tail: times(Math.abs(pull[part])),
             }))
-            const long = sum([...terms, { value: loadPart }])
+            const long = more(terms) ? `${sum(shown(terms))}${more(terms)}` : sum([...terms, { value: loadPart }])
             const short = format(value)
             return equation(`${symbol} = ${long === short ? '' : `${long} = `}${short} kN`)
           }
@@ -316,6 +379,7 @@ function stiffnessSteps(truss: Truss, solution: TrussSolution): WorkingStep[] {
             show(`${joint.name}_y`, 'sin', joint.down, reaction.up),
           ]
         }),
+        ...rest(reactions.length, 'support'),
       ],
     },
   )

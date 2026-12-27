@@ -1,6 +1,6 @@
 // Values along frame members, from the equilibrium of their solved end forces.
 
-import { evaluate, findExtremes } from './diagrams'
+import { evaluate, findExtremes, quadraticRoots, segmentsAt } from './diagrams'
 import type { FrameSegment, FrameSolution, MemberValues, SolvedFrameBar } from './frameTypes'
 import type { Extreme } from './types'
 
@@ -72,8 +72,7 @@ export function frameValuesAt(member: SolvedFrameBar, x: number): { left: Member
       y,
     }
   }
-  const before = member.segments.find((s) => x > s.x0 && x <= s.x1)
-  const after = member.segments.find((s) => x >= s.x0 && x < s.x1)
+  const { before, after } = segmentsAt(member.segments, x)
   const left = before && pick(before)
   const right = after && pick(after)
   if (!left && !right) throw new RangeError(`x = ${x} is not on the member`)
@@ -115,8 +114,17 @@ export interface FramePeaks {
   vertical: FramePeak | null
 }
 
+const found = new WeakMap<FrameSolution, FramePeaks>()
+
 /** The largest values anywhere in the frame. Null where there is none. */
-export function findFramePeaks({ members }: FrameSolution): FramePeaks {
+export function findFramePeaks(solution: FrameSolution): FramePeaks {
+  // Asked for on every pointer move, so kept with its solution.
+  let peaks = found.get(solution)
+  if (!peaks) found.set(solution, (peaks = searchPeaks(solution)))
+  return peaks
+}
+
+function searchPeaks({ members }: FrameSolution): FramePeaks {
   const peaks: FramePeaks = {
     tension: null,
     compression: null,
@@ -150,7 +158,7 @@ export function findFramePeaks({ members }: FrameSolution): FramePeaks {
  */
 function movementPeaks(member: SolvedFrameBar, a: number, b: number): Extreme[] {
   return member.segments.flatMap((segment) => {
-    const { x0, x1, N0, p, u0 } = segment
+    const { x0, x1, N0, V0, M0, w, p, u0 } = segment
     const value = (x: number) => {
       const s = x - x0
       const u = u0 + (N0 * s - (p * s ** 2) / 2) / member.EA
@@ -159,15 +167,20 @@ function movementPeaks(member: SolvedFrameBar, a: number, b: number): Extreme[] 
     const rate = (x: number) =>
       (a * (N0 - p * (x - x0))) / member.EA + b * evaluate(segment, x, member.EI).slope
 
-    const points = [value(x0), value(x1)]
-    const steps = 40
-    for (let n = 0; n < steps; n++) {
-      let low = x0 + ((x1 - x0) * n) / steps
-      let high = x0 + ((x1 - x0) * (n + 1)) / steps
-      points.push(value(high))
+    // The rate is a cubic. Between the turning points of the rate, where its
+    // own quadratic rate is zero, it can pass through zero only once.
+    const turns = quadraticRoots((-b * w) / (2 * member.EI), (b * V0) / member.EI, (b * M0) / member.EI - (a * p) / member.EA)
+      .map((s) => x0 + s)
+      .filter((x) => x > x0 && x < x1)
+    const ends = [x0, ...turns.sort((p, q) => p - q), x1]
+
+    const points = ends.map(value)
+    for (let n = 1; n < ends.length; n++) {
+      let low = ends[n - 1]!
+      let high = ends[n]!
       if (Math.sign(rate(low)) * Math.sign(rate(high)) >= 0) continue
       const rising = rate(high) > 0
-      for (let step = 0; step < 50; step++) {
+      for (let step = 0; step < 60; step++) {
         const middle = (low + high) / 2
         if (rate(middle) > 0 === rising) high = middle
         else low = middle

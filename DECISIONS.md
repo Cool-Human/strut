@@ -171,3 +171,12 @@ Where the spec left room, the simplest reasonable option was chosen.
 - **A file with a mistake the app can explain still opens.** For example, a load placed
   past the end of its member. The app says what is wrong when it solves the frame.
 - **A frame file opens on its first combination**, or its first case if it has none.
+
+# Speed
+
+- **Long lists show their first 100 items**, with a count of the rest. Clicking a joint or
+  member on the drawing opens it in the list, wherever it is.
+- **"Show me how" writes out the first 40 of anything repeated**, then says how many
+  follow in the same way. Stiffness tables stop at 30 free movements, or 12 for frames.
+- **The structure is drawn once and kept.** Moving the pointer copies it and draws only
+  what follows the pointer.

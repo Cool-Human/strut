@@ -3,8 +3,10 @@
   import { format } from '../solver/format'
   import { FORCE_COLOURS, forceKind, forceLabel } from './trussForces'
   import NumberField from './NumberField.svelte'
+  import { LISTED, shortlist, showingDrawn } from './shortlist'
   import { setJoint, type Part } from './trussEdits'
   import type { TrussEditor } from './trussEditor.svelte'
+  import { byName } from './trussView'
 
   let { editor }: { editor: TrussEditor } = $props()
 
@@ -17,6 +19,13 @@
     selected?.kind === 'member' &&
     ((selected.from === from && selected.to === to) || (selected.from === to && selected.to === from))
   const toggle = (part: Part, isOpen: boolean) => editor.select(isOpen ? null : part)
+
+  const joints = $derived(
+    shortlist(truss.joints, selected?.kind === 'joint' ? truss.joints.findIndex((j) => j.name === selected.name) : -1),
+  )
+  const members = $derived(
+    shortlist(truss.members, selected?.kind === 'member' ? truss.members.findIndex((bar) => isMember(bar.from, bar.to)) : -1),
+  )
 
   function describe({ x, y, support, right, down }: Joint): string {
     const loads = [
@@ -31,7 +40,7 @@
   const onsettle = () => editor.settle()
 
   function lengthOf(from: string, to: string): number {
-    const [a, b] = [from, to].map((name) => truss.joints.find((joint) => joint.name === name)!)
+    const [a, b] = [from, to].map((name) => byName(truss.joints).get(name)!)
     return Math.hypot(a!.x - b!.x, a!.y - b!.y)
   }
 </script>
@@ -45,7 +54,7 @@
   {#if truss.joints.length === 0}
     <p class="hint">None yet. Choose Joint, then click the grid.</p>
   {/if}
-  {#each truss.joints as joint (joint.name)}
+  {#each joints as { item: joint } (joint.name)}
     <div class={['item', { open: isJoint(joint.name) }]}>
       <button class="row" aria-expanded={isJoint(joint.name)} onclick={() => toggle({ kind: 'joint', name: joint.name }, isJoint(joint.name))}>
         <strong>{joint.name}</strong>
@@ -87,6 +96,7 @@
       {/if}
     </div>
   {/each}
+  {#if truss.joints.length > LISTED}<p class="more">{showingDrawn(truss.joints.length)}</p>{/if}
 </section>
 
 <section aria-label="Members">
@@ -94,7 +104,7 @@
   {#if truss.members.length === 0}
     <p class="hint">None yet. Choose Member, then click two joints.</p>
   {/if}
-  {#each truss.members as { from, to }, n (`${from} ${to}`)}
+  {#each members as { item: { from, to }, index: n } (`${from} ${to}`)}
     <div class={['item', { open: isMember(from, to) }]}>
       <button class="row" aria-expanded={isMember(from, to)} onclick={() => toggle({ kind: 'member', from, to }, isMember(from, to))}>
         <strong>{from}{to}</strong>
@@ -110,9 +120,14 @@
       {/if}
     </div>
   {/each}
+  {#if truss.members.length > LISTED}<p class="more">{showingDrawn(truss.members.length)}</p>{/if}
 </section>
 
 <style>
+  .more {
+    margin: 4px 0 8px;
+    color: var(--soft);
+  }
   .hint {
     margin: 0;
     color: var(--soft);

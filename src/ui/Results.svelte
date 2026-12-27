@@ -1,11 +1,13 @@
 <script lang="ts">
   import { nodeName, type Solution } from '../solver'
   import { format } from '../solver/format'
+  import { LISTED, shortlist, showing } from './shortlist'
 
   let { solution }: { solution: Solution } = $props()
 
   const NAMES = { pin: 'Pin', roller: 'Roller', fixed: 'Fixed' }
-  const nameAt = (x: number) => nodeName(solution.model.nodes.findIndex((node) => node.x === x))
+  const numbers = $derived(new Map(solution.model.nodes.map((node, n) => [node.x, n])))
+  const nameAt = (x: number) => nodeName(numbers.get(x)!)
   const up = (force: number) => `${format(Math.abs(force))} kN ${force < -5e-7 ? 'down' : 'up'}`
   const turn = (moment: number) => `${format(Math.abs(moment))} kN·m ${moment < -5e-7 ? '↻' : '↺'}`
 
@@ -25,13 +27,14 @@
 <section aria-label="Results">
   <h2>Results</h2>
   <dl>
-    {#each solution.reactions as reaction (reaction.x)}
+    {#each shortlist(solution.reactions) as { item: reaction } (reaction.x)}
       <dt>{nameAt(reaction.x)}: {NAMES[reaction.type].toLowerCase()} at {format(reaction.x)} m</dt>
       <dd>
         {up(reaction.force)}
         {#if reaction.type === 'fixed'}<br />{turn(reaction.moment)}{/if}
       </dd>
     {/each}
+    {#if solution.reactions.length > LISTED}<dt class="more">{showing(solution.reactions.length)}</dt>{/if}
     {#each peaks as peak (peak.name)}
       <dt>{peak.name}</dt>
       <dd>{peak.value}<br /><small>at {format(peak.x)} m</small></dd>
@@ -40,6 +43,9 @@
 </section>
 
 <style>
+  .more {
+    grid-column: 1 / -1;
+  }
   dl {
     display: grid;
     grid-template-columns: 1fr auto;

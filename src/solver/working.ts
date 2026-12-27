@@ -4,7 +4,7 @@ import { fixedEndForces } from './fixedEnd'
 import { format } from './format'
 import { memberStiffness } from './stiffness'
 import type { Beam, Load, Model, Reaction, Segment, Solution } from './types'
-import { after, equation, sum, text, type Term, type WorkingBlock, type WorkingStep } from './writing'
+import { after, equation, more, rest, shown, SHOWN, sum, text, type Term, type WorkingBlock, type WorkingStep } from './writing'
 
 export interface Working {
   isDeterminate: boolean
@@ -17,7 +17,11 @@ export function nodeName(index: number): string {
   return index < 26 ? letter : `${letter}${Math.floor(index / 26) + 1}`
 }
 
-const nameAt = (model: Model, x: number) => nodeName(model.nodes.findIndex((node) => node.x === x))
+/** Wider than this, the table of free movements cannot be read. */
+const WIDEST_TABLE = 30
+
+/** Node numbers by position, so none is searched for. */
+const nodeNumbers = (model: Model) => new Map(model.nodes.map((node, n) => [node.x, n]))
 
 export function explain(beam: Beam, solution: Solution): Working {
   const { reactions } = solution
@@ -34,9 +38,9 @@ export function explain(beam: Beam, solution: Solution): Working {
 }
 
 /** Names the unknown force, and moment if any, at each support. */
-const unknownNames = (model: Model, reactions: Reaction[]) =>
+const unknownNames = (at: Map<number, number>, reactions: Reaction[]) =>
   reactions.flatMap((r) => {
-    const name = nameAt(model, r.x)
+    const name = nodeName(at.get(r.x)!)
     return r.type === 'fixed' ? [`R_${name}`, `M_${name}`] : [`R_${name}`]
   })
 
@@ -44,9 +48,10 @@ const unknownNames = (model: Model, reactions: Reaction[]) =>
 
 function equilibriumSteps(beam: Beam, solution: Solution): WorkingStep[] {
   const { model, reactions } = solution
-  const names = unknownNames(model, reactions)
+  const at = nodeNumbers(model)
+  const names = unknownNames(at, reactions)
   const first = reactions[0]!
-  const A = nameAt(model, first.x)
+  const A = nodeName(at.get(first.x)!)
 
   const forces = beam.loads.flatMap((load) => {
     if (load.type === 'point') return [{ size: load.P, x: load.x }]
@@ -83,11 +88,12 @@ function equilibriumSteps(beam: Beam, solution: Solution): WorkingStep[] {
       title: 'Replace each distributed load by one force',
       blocks: [
         text('For the reactions, a distributed load acts like a single force at its middle.'),
-        ...udls.map((load) =>
+        ...udls.slice(0, SHOWN).map((load) =>
           equation(
             `W = ${format(load.w)} × ${format(load.end - load.start)} = ${format(load.w * (load.end - load.start))} kN at x = ${format((load.start + load.end) / 2)} m`,
           ),
         ),
+        ...rest(udls.length, 'distributed load'),
       ],
     })
   }
@@ -95,7 +101,7 @@ function equilibriumSteps(beam: Beam, solution: Solution): WorkingStep[] {
   const second = reactions[1]
   const loadTerms = forces.map((f) => ({ value: -f.size }))
   if (second) {
-    const B = nameAt(model, second.x)
+    const B = nodeName(at.get(second.x)!)
     const span = second.x - first.x
     const RB = -totalTurning / span
     const RA = totalLoad - RB
@@ -104,7 +110,7 @@ function equilibriumSteps(beam: Beam, solution: Solution): WorkingStep[] {
         title: `Take moments about ${A}`,
         blocks: [
           text(`R_${A} passes through ${A}, so it drops out. Anticlockwise is positive.`),
-          equation(`${after(`R_${B} × ${format(span)}`, turning)} = 0`),
+          equation(`${after(`R_${B} × ${format(span)}`, shown(turning))}${more(turning)} = 0`),
           equation(`R_${B} = ${format(RB)} kN`),
           ...downward(RB, B),
         ],
@@ -113,8 +119,8 @@ function equilibriumSteps(beam: Beam, solution: Solution): WorkingStep[] {
         title: 'Add up the vertical forces',
         blocks: [
           text('Upward is positive.'),
-          equation(`${after(`R_${A} + R_${B}`, loadTerms)} = 0`),
-          equation(`R_${A} = ${sum([...forces.map((f) => ({ value: f.size })), { value: -RB }])} = ${format(RA)} kN`),
+          equation(`${after(`R_${A} + R_${B}`, shown(loadTerms))}${more(loadTerms)} = 0`),
+          equation(`R_${A} = ${upwardSum(forces, -RB)} = ${format(RA)} kN`),
           ...downward(RA, A),
         ],
       },
@@ -125,7 +131,7 @@ function equilibriumSteps(beam: Beam, solution: Solution): WorkingStep[] {
         title: 'Add up the vertical forces',
         blocks: [
           text('Upward is positive.'),
-          equation(`${after(`R_${A}`, loadTerms)} = 0`),
+          equation(`${after(`R_${A}`, shown(loadTerms))}${more(loadTerms)} = 0`),
           equation(`R_${A} = ${format(totalLoad)} kN`),
           ...downward(totalLoad, A),
         ],
@@ -134,13 +140,20 @@ function equilibriumSteps(beam: Beam, solution: Solution): WorkingStep[] {
         title: `Take moments about ${A}`,
         blocks: [
           text('Anticlockwise is positive.'),
-          equation(`${after(`M_${A}`, turning)} = 0`),
+          equation(`${after(`M_${A}`, shown(turning))}${more(turning)} = 0`),
           equation(`M_${A} = ${format(-totalTurning)} kN·m`),
         ],
       },
     )
   }
   return steps
+}
+
+/** The loads added up, then the other reaction taken off. */
+function upwardSum(forces: { size: number }[], other: number): string {
+  const loads = forces.map((f) => ({ value: f.size }))
+  if (!more(loads)) return sum([...loads, { value: other }])
+  return after(`${sum(shown(loads))} + …`, [{ value: other }])
 }
 
 const downward = (force: number, name: string): WorkingBlock[] =>
@@ -153,6 +166,8 @@ function stiffnessSteps(beam: Beam, solution: Solution, unknowns: number): Worki
   const { K, F, free, displacements } = stiffness
   const { nodes, members } = model
   const extra = unknowns - 2
+  const at = nodeNumbers(model)
+  const names = unknownNames(at, reactions)
   const dofName = (dof: number) => `${dof % 2 === 0 ? 'v' : 'θ'}_${nodeName(Math.floor(dof / 2))}`
   const memberName = (i: number, j: number) => nodeName(i) + nodeName(j)
   const EI = members[0]!.EI
@@ -161,7 +176,8 @@ function stiffnessSteps(beam: Beam, solution: Solution, unknowns: number): Worki
     {
       title: 'Count the unknowns',
       blocks: [
-        text(`The supports give ${unknowns} unknowns: ${unknownNames(model, reactions).join(', ')}.`),
+        text(`The supports give ${unknowns} unknowns: ${names.slice(0, SHOWN).join(', ')}${names.length > SHOWN ? ', …' : ''}.`),
+        ...rest(names.length, 'unknown'),
         text(
           `Equilibrium gives only two equations, so the beam is statically indeterminate to degree ${extra}. The way the beam bends supplies the rest, using the stiffness method.`,
         ),
@@ -176,7 +192,7 @@ function stiffnessSteps(beam: Beam, solution: Solution, unknowns: number): Worki
           kind: 'table',
           caption: 'Nodes',
           columns: ['x (m)', 'v', 'θ'],
-          rows: nodes.map((node, n) => ({
+          rows: nodes.slice(0, SHOWN).map((node, n) => ({
             name: nodeName(n),
             cells: [
               format(node.x),
@@ -185,6 +201,7 @@ function stiffnessSteps(beam: Beam, solution: Solution, unknowns: number): Worki
             ],
           })),
         },
+        ...rest(nodes.length, 'node'),
       ],
     },
     {
@@ -195,7 +212,7 @@ function stiffnessSteps(beam: Beam, solution: Solution, unknowns: number): Worki
           kind: 'table',
           caption: 'Fixed-end forces (left end, then right end)',
           columns: ['V left (kN)', 'M left (kN·m)', 'V right (kN)', 'M right (kN·m)'],
-          rows: members.map((member) => ({
+          rows: members.slice(0, SHOWN).map((member) => ({
             name: memberName(member.i, member.j),
             cells: member.loads
               .map((load) => fixedEndForces(load, member.length))
@@ -203,13 +220,14 @@ function stiffnessSteps(beam: Beam, solution: Solution, unknowns: number): Worki
               .map(format),
           })),
         },
+        ...rest(members.length, 'member'),
       ],
     },
     {
       title: 'Write each member’s stiffness',
       blocks: [
         text('For a member of length L, the terms are 12EI/L³, 6EI/L², 4EI/L and 2EI/L.'),
-        ...members.map((member): WorkingBlock => {
+        ...members.slice(0, SHOWN).map((member): WorkingBlock => {
           const names = [2 * member.i, 2 * member.i + 1, 2 * member.j, 2 * member.j + 1].map(dofName)
           return {
             kind: 'table',
@@ -218,6 +236,7 @@ function stiffnessSteps(beam: Beam, solution: Solution, unknowns: number): Worki
             rows: memberStiffness(EI, member.length).map((row, r) => ({ name: names[r]!, cells: row.map(format) })),
           }
         }),
+        ...rest(members.length, 'member'),
       ],
     },
   ]
@@ -233,28 +252,31 @@ function stiffnessSteps(beam: Beam, solution: Solution, unknowns: number): Worki
         title: 'Add the members together',
         blocks: [
           text('Add up the stiffness terms that share a node. Keep only the free movements, since the held ones are zero. The load on each is its fixed-end force with the sign reversed.'),
-          {
-            kind: 'table',
-            caption: 'Stiffness of the free movements, and the load on each',
-            columns: [...free.map(dofName), 'Load'],
-            rows: free.map((r) => ({
-              name: dofName(r),
-              cells: [...free.map((c) => format(K[r]![c]!)), format(F[r]!)],
-            })),
-          },
+          free.length > WIDEST_TABLE
+            ? text(`There are ${free.length} equations, too many to show as a table.`)
+            : {
+                kind: 'table',
+                caption: 'Stiffness of the free movements, and the load on each',
+                columns: [...free.map(dofName), 'Load'],
+                rows: free.map((r) => ({
+                  name: dofName(r),
+                  cells: [...free.map((c) => format(K[r]![c]!)), format(F[r]!)],
+                })),
+              },
         ],
       },
       {
         title: 'Solve for the movements',
         blocks: [
           text('Stiffness × movement = load. Solving those equations gives:'),
-          ...free.map((dof) =>
+          ...free.slice(0, SHOWN).map((dof) =>
             equation(
               dof % 2 === 0
                 ? `${dofName(dof)} = ${format(displacements[dof]! * 1000)} mm`
                 : `${dofName(dof)} = ${format(displacements[dof]! * 1000)} × 10⁻³ rad`,
             ),
           ),
+          ...rest(free.length, 'movement'),
         ],
       },
     )
@@ -264,8 +286,8 @@ function stiffnessSteps(beam: Beam, solution: Solution, unknowns: number): Worki
     title: 'Find the reactions',
     blocks: [
       text('At each held movement, the reaction is the force from the bent beam (stiffness × movement) plus the fixed-end force.'),
-      ...reactions.flatMap((reaction) => {
-        const node = nodes.findIndex((n) => n.x === reaction.x)
+      ...reactions.slice(0, SHOWN).flatMap((reaction) => {
+        const node = at.get(reaction.x)!
         const show = (symbol: string, dof: number, value: number, unit: string) => {
           const bending = K[dof]!.reduce((total, k, c) => total + k * displacements[c]!, 0)
           const fixed = -F[dof]!
@@ -277,6 +299,7 @@ function stiffnessSteps(beam: Beam, solution: Solution, unknowns: number): Worki
           ...(reaction.type === 'fixed' ? [show('M', 2 * node + 1, reaction.moment, 'kN·m')] : []),
         ]
       }),
+      ...rest(reactions.length, 'support'),
     ],
   })
   return steps
@@ -327,7 +350,7 @@ export function polynomials({ x0, V0, M0, w }: Segment): { V: [number, number]; 
 
 function sectionStep(beam: Beam, { segments, reactions }: Solution): WorkingStep {
   const write = (name: string, terms: Term[], coefficients: number[]) => {
-    const long = sum(terms)
+    const long = `${sum(shown(terms))}${more(terms)}`
     const powers = ['', 'x', 'x²']
     const short = sum(coefficients.map((value, n) => ({ value, tail: powers[n]! })))
     return equation(long === short ? `${name} = ${long}` : `${name} = ${long} = ${short}`)
@@ -336,7 +359,7 @@ function sectionStep(beam: Beam, { segments, reactions }: Solution): WorkingStep
     title: 'Cut the beam and write section equations',
     blocks: [
       text('Cut the beam at x and keep the left part. V is the total upward force on it, and M is the moment those forces cause at the cut, sagging positive.'),
-      ...segments.flatMap((segment) => {
+      ...segments.slice(0, SHOWN).flatMap((segment) => {
         const terms = sectionTerms(beam.loads, reactions, segment)
         const simple = polynomials(segment)
         return [
@@ -345,6 +368,7 @@ function sectionStep(beam: Beam, { segments, reactions }: Solution): WorkingStep
           write('M', terms.M, simple.M),
         ]
       }),
+      ...rest(segments.length, 'segment'),
     ],
   }
 }
@@ -353,16 +377,17 @@ function peakStep({ segments, extremes }: Solution): WorkingStep {
   const blocks: WorkingBlock[] = [
     text('The bending moment peaks where the shear is zero or changes sign, at an applied moment, or at an end of the beam.'),
   ]
-  for (const segment of segments) {
-    const { x0, x1, V0, w } = segment
+  const zeros = segments.filter(({ x0, x1, V0, w }) => x0 + V0 / w > x0 && x0 + V0 / w < x1)
+  for (const segment of zeros.slice(0, SHOWN)) {
+    const { x0, V0, w } = segment
     const x = x0 + V0 / w
-    if (!(x > x0 && x < x1)) continue
     const [constant, slope] = polynomials(segment).V
     const M = segment.M0 + (V0 * (x - x0)) / 2
     blocks.push(
       equation(`${sum([{ value: constant }, { value: slope, tail: 'x' }])} = 0, so x = ${format(x)} m, where M = ${format(M)} kN·m`),
     )
   }
+  blocks.push(...rest(zeros.length, 'segment'))
   const { maxM, minM } = extremes
   if (maxM.value > 5e-7) {
     blocks.push(text(`Largest sagging moment: ${format(maxM.value)} kN·m at x = ${format(maxM.x)} m.`))

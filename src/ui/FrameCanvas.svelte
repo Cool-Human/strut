@@ -3,15 +3,16 @@
 </script>
 
 <script lang="ts">
-  import DrawingBoard, { type BoardEdits, type Scene } from './DrawingBoard.svelte'
+  import DrawingBoard, { type BoardEdits, type Drawing, type Scene } from './DrawingBoard.svelte'
   import { largestMovement, type FrameView } from './frameDiagrams'
-  import { drawFrameResult } from './frameDiagramDraw'
+  import { drawFrameResult, drawReading } from './frameDiagramDraw'
   import { drawFrame, HEADROOM } from './frameDraw'
   import { addJoint, addJointLoad, addMember, addUniform, moveJoint, nextGroup, toggleSupport, totalLoads } from './frameEdits'
   import type { FrameEditor } from './frameEditor.svelte'
+  import { drawPending } from './trussDraw'
   import type { Part } from './trussEdits'
   import { FORCE_COLOURS, roundScale } from './trussForces'
-  import type { View } from './trussView'
+  import { byName, type View } from './trussView'
 
   interface Props {
     editor: FrameEditor
@@ -95,22 +96,30 @@
     return isUnloaded ? 'No loads yet. Choose Load, then click a joint or member.' : ''
   })
 
-  function draw(ctx: CanvasRenderingContext2D, { view, pending, pointer, dragging }: Scene) {
+  function draw(under: CanvasRenderingContext2D, over: CanvasRenderingContext2D, { view, from }: Drawing) {
     const { frame, result, caseIndex } = editor
     if (show !== 'loads' && result.ok) {
-      const reading = tool === 'move' && !dragging ? pointer : null
-      drawFrameResult(ctx, { frame, solution: result, show, view, selected: editor.selected, pointer: reading })
+      drawFrameResult(under, { frame, solution: result, show, view, selected: editor.selected })
       return
     }
-    drawFrame(ctx, {
+    drawFrame(under, over, {
       frame,
       // Without a solution there are only the case's own loads to show.
       loads: result.ok ? totalLoads(result.loads) : caseIndex === null ? [] : frame.cases[caseIndex]!.loads,
       result,
       view,
       selected: editor.selected,
-      pending,
+      from,
     })
+  }
+
+  function drawPointer(ctx: CanvasRenderingContext2D, { view, pending, pointer, dragging }: Scene) {
+    const { frame, result } = editor
+    if (show !== 'loads' && result.ok) {
+      if (tool === 'move' && !dragging && pointer) drawReading(ctx, { frame, solution: result, show, view, pointer })
+      return
+    }
+    if (pending) drawPending(ctx, view.toPx(byName(frame.joints).get(pending.from)!), pending.to)
   }
 </script>
 
@@ -125,6 +134,7 @@
   {hint}
   {status}
   {draw}
+  {drawPointer}
   label="The frame with its supports and loads. Joints and members can also be edited in the list."
 >
   {#snippet legend(view: View)}

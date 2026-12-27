@@ -1,55 +1,71 @@
 import type { Joint, JointReaction, JointSupport, SolvedBar, Truss, TrussResult, TrussSolution } from '../solver'
 import { format } from '../solver/format'
-import { arrow, COLOURS, drawPin, drawRoller, line, text, type Context } from './draw'
+import { Boxes } from './boxes'
+import { arrow, COLOURS, drawPin, drawRoller, line, lines, text, type Context } from './draw'
 import { GRID, type Part, type Point } from './trussEdits'
 import { exaggeration, FORCE_COLOURS, forceKind, forceLabel } from './trussForces'
 import type { Sketch, View } from './trussView'
 
 export const JOINT_RADIUS = 11
 export const ARROW = 48
+/** Above this many members, lines are drawn in batches and crowded labels left out. */
+export const CROWDED = 300
 
 export interface TrussDrawing {
   truss: Truss
   result: TrussResult
   view: View
   selected: Part | null
-  /** A member being drawn, from a joint to the pointer. */
-  pending: { from: string; to: Point } | null
+  /** The joint a member is being drawn from. */
+  from: string | null
   showDeflected: boolean
 }
 
-export function drawTruss(ctx: Context, { truss, result, view, selected, pending, showDeflected }: TrussDrawing) {
-  drawGrid(ctx, view)
+/**
+ * `under` and `over` are what lies below and above a member being drawn. They
+ * are the same canvas when there is none.
+ */
+export function drawTruss(under: Context, over: Context, { truss, result, view, selected, from, showDeflected }: TrussDrawing) {
+  drawGrid(under, view)
   const at = new Map(truss.joints.map((joint) => [joint.name, view.toPx(joint)]))
+  const ways = directionsByJoint(truss, at)
 
-  for (const joint of truss.joints) drawJointSupport(ctx, joint, at.get(joint.name)!, hangs(truss, joint, at))
+  for (const joint of truss.joints) drawJointSupport(under, joint, at.get(joint.name)!, hangs(ways.get(joint.name)!))
+  const isCrowded = truss.members.length > CROWDED
+  const batches = new Map<string, { colour: string; width: number; ends: [Point, Point][] }>()
   truss.members.forEach(({ from, to }, n) => {
     const [a, b] = [at.get(from)!, at.get(to)!]
     const isSelected = selected?.kind === 'member' && selected.from === from && selected.to === to
-    if (isSelected) line(ctx, [[a.x, a.y], [b.x, b.y]], `${COLOURS.selected}33`, 18)
+    if (isSelected) line(under, [[a.x, a.y], [b.x, b.y]], `${COLOURS.selected}33`, 18)
     const kind = result.ok ? forceKind(result.members[n]!.force) : null
     const width = kind === 'zero' ? 2.5 : 5
-    line(ctx, [[a.x, a.y], [b.x, b.y]], kind ? FORCE_COLOURS[kind] : COLOURS.ink, width)
+    const colour = kind ? FORCE_COLOURS[kind] : COLOURS.ink
+    if (!isCrowded) return line(under, [[a.x, a.y], [b.x, b.y]], colour, width)
+    const batch = batches.get(colour)
+    if (batch) batch.ends.push([a, b])
+    else batches.set(colour, { colour, width, ends: [[a, b]] })
   })
-  if (result.ok && showDeflected) drawDeflected(ctx, truss, result, view)
-  if (pending) {
-    const a = at.get(pending.from)!
-    ctx.setLineDash([6, 5])
-    line(ctx, [[a.x, a.y], [pending.to.x, pending.to.y]], COLOURS.selected, 2)
-    ctx.setLineDash([])
-  }
-  for (const joint of truss.joints) drawJointLoads(ctx, truss, joint, at)
+  for (const { ends, colour, width } of batches.values()) lines(under, ends, colour, width)
+  if (result.ok && showDeflected) drawDeflected(under, truss, result, view)
+
+  for (const joint of truss.joints) drawJointLoads(over, joint, at.get(joint.name)!, ways.get(joint.name)!)
   if (result.ok) {
-    const hanging = new Set(truss.joints.filter((joint) => hangs(truss, joint, at)).map((joint) => joint.name))
     for (const reaction of result.reactions) {
-      drawReaction(ctx, reaction, at.get(reaction.joint)!, hanging.has(reaction.joint))
+      drawReaction(over, reaction, at.get(reaction.joint)!, hangs(ways.get(reaction.joint)!))
     }
-    drawForceLabels(ctx, result.members, at)
+    drawForceLabels(over, result.members, at, isCrowded)
   }
   for (const joint of truss.joints) {
     const isSelected = selected?.kind === 'joint' && selected.name === joint.name
-    drawJoint(ctx, joint, at.get(joint.name)!, isSelected || pending?.from === joint.name)
+    drawJoint(over, joint, at.get(joint.name)!, isSelected || from === joint.name)
   }
+}
+
+/** A member being drawn, from a joint to the pointer. */
+export function drawPending(ctx: Context, from: Point, to: Point) {
+  ctx.setLineDash([6, 5])
+  line(ctx, [[from.x, from.y], [to.x, to.y]], COLOURS.selected, 2)
+  ctx.setLineDash([])
 }
 
 /** Grid lines, thinned out when they would be too close, with distances. */
@@ -85,16 +101,19 @@ function drawDeflected(ctx: Context, truss: Truss, solution: TrussSolution, view
     }),
   )
   ctx.setLineDash([5, 4])
-  for (const { from, to } of truss.members) {
-    const [a, b] = [moved.get(from)!, moved.get(to)!]
-    line(ctx, [[a.x, a.y], [b.x, b.y]], '#4d5a68', 1.5)
-  }
+  const ends = truss.members.map(({ from, to }): [Point, Point] => [moved.get(from)!, moved.get(to)!])
+  // One path per member restarts the dashes at each one.
+  if (truss.members.length > CROWDED) lines(ctx, ends, '#4d5a68', 1.5)
+  else for (const [a, b] of ends) line(ctx, [[a.x, a.y], [b.x, b.y]], '#4d5a68', 1.5)
   ctx.setLineDash([])
 }
 
 /** Each member's force near its middle, moved along if labels would collide. */
-function drawForceLabels(ctx: Context, members: SolvedBar[], at: Map<string, Point>) {
-  const used: { x: number; y: number; half: number }[] = [...at.values()].map(({ x, y }) => ({ x, y, half: 12 }))
+function drawForceLabels(ctx: Context, members: SolvedBar[], at: Map<string, Point>, isCrowded: boolean) {
+  const used = new Boxes<{ x: number; y: number; half: number }>(64, 20)
+  const use = (box: { x: number; y: number; half: number }) =>
+    used.add(box, box.x - box.half, box.x + box.half, box.y, box.y)
+  for (const { x, y } of at.values()) use({ x, y, half: 12 })
   for (const { from, to, force } of members) {
     const [a, b] = [at.get(from)!, at.get(to)!]
     const words = forceLabel(force)
@@ -102,9 +121,12 @@ function drawForceLabels(ctx: Context, members: SolvedBar[], at: Map<string, Poi
     const half = ctx.measureText(words).width / 2 + 5
     const spots = [0.5, 0.36, 0.64, 0.26, 0.74].map((t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, half }))
     const isClear = (spot: (typeof spots)[number]) =>
-      used.every((other) => Math.abs(other.x - spot.x) > other.half + half || Math.abs(other.y - spot.y) > 19)
-    const spot = spots.find(isClear) ?? spots[0]!
-    used.push(spot)
+      !used.some(spot.x - half, spot.x + half, spot.y - 19, spot.y + 19, (other) =>
+        !(Math.abs(other.x - spot.x) > other.half + half || Math.abs(other.y - spot.y) > 19),
+      )
+    const spot = spots.find(isClear) ?? (isCrowded ? null : spots[0]!)
+    if (!spot) continue
+    use(spot)
     ctx.fillStyle = COLOURS.paper
     ctx.beginPath()
     ctx.roundRect(spot.x - half, spot.y - 10, half * 2, 20, 6)
@@ -126,26 +148,26 @@ function drawReaction(ctx: Context, { right, up }: JointReaction, { x, y }: Poin
   )
 }
 
-/** Unit directions on screen from a joint along its members. */
-export function directionsFrom(truss: Sketch, { name }: { name: string }, at: Map<string, Point>): Point[] {
-  const centre = at.get(name)!
-  return truss.members
-    .filter((bar) => bar.from === name || bar.to === name)
-    .map((bar) => {
-      const end = at.get(bar.from === name ? bar.to : bar.from)!
+/** For each joint, the unit directions on screen along its members. */
+export function directionsByJoint(truss: Sketch, at: Map<string, Point>): Map<string, Point[]> {
+  const ways = new Map(truss.joints.map(({ name }): [string, Point[]] => [name, []]))
+  for (const { from, to } of truss.members) {
+    for (const [name, other] of [[from, to], [to, from]] as const) {
+      const [centre, end] = [at.get(name)!, at.get(other)!]
       const length = Math.hypot(end.x - centre.x, end.y - centre.y)
-      return { x: (end.x - centre.x) / length, y: (end.y - centre.y) / length }
-    })
+      ways.get(name)!.push({ x: (end.x - centre.x) / length, y: (end.y - centre.y) / length })
+    }
+  }
+  return ways
 }
 
 /** 1 if a member runs exactly this way, less if they only lean towards it. */
-export const towards = (directions: Point[], way: Point) => Math.max(0, ...directions.map((d) => d.x * way.x + d.y * way.y))
+export const towards = (directions: Point[], way: Point) =>
+  directions.reduce((most, d) => Math.max(most, d.x * way.x + d.y * way.y), 0)
 
 /** Whether a joint's support is drawn above it, because members run below. */
-export function hangs(truss: Sketch, joint: { name: string }, at: Map<string, Point>): boolean {
-  const directions = directionsFrom(truss, joint, at)
-  return towards(directions, { x: 0, y: 1 }) > 0.7 && towards(directions, { x: 0, y: -1 }) < 0.7
-}
+export const hangs = (directions: Point[]): boolean =>
+  towards(directions, { x: 0, y: 1 }) > 0.7 && towards(directions, { x: 0, y: -1 }) < 0.7
 
 export function drawJointSupport(ctx: Context, { support }: { support: JointSupport | null }, { x, y }: Point, isAbove: boolean) {
   if (!support) return
@@ -174,10 +196,9 @@ export function drawJoint(ctx: Context, { name }: { name: string }, { x, y }: Po
   text(ctx, name, x, y + 0.5, { bold: true, size: name.length > 1 ? 10 : 12 })
 }
 
-function drawJointLoads(ctx: Context, truss: Truss, joint: Joint, at: Map<string, Point>) {
-  const taken = directionsFrom(truss, joint, at)
-  if (joint.support) taken.push({ x: 0, y: hangs(truss, joint, at) ? -1 : 1 })
-  drawJointArrows(ctx, at.get(joint.name)!, taken, joint.right, joint.down)
+function drawJointLoads(ctx: Context, joint: Joint, centre: Point, ways: Point[]) {
+  const taken = joint.support ? [...ways, { x: 0, y: hangs(ways) ? -1 : 1 }] : ways
+  drawJointArrows(ctx, centre, taken, joint.right, joint.down)
 }
 
 /**
