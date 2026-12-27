@@ -1,10 +1,13 @@
 import type { Joint, JointReaction, JointSupport, SolvedBar, Truss, TrussResult, TrussSolution } from '../solver'
 import { format } from '../solver/format'
 import { Boxes } from './boxes'
+import { inFull, MOST_VALUES } from './crowding'
 import { arrow, COLOURS, drawPin, drawRoller, line, lines, text, type Context } from './draw'
 import { GRID, type Part, type Point } from './trussEdits'
 import { exaggeration, FORCE_COLOURS, forceKind, forceLabel } from './trussForces'
-import type { Sketch, View } from './trussView'
+import { isZoomedOut, type Sketch, type View } from './trussView'
+import { writeLabels, type Label } from './labels'
+import { drawDots, drawSmallSupport, tickArrows } from './zoomedDraw'
 
 export const JOINT_RADIUS = 11
 export const ARROW = 48
@@ -31,35 +34,101 @@ export function drawTruss(under: Context, over: Context, { truss, result, view, 
   const at = new Map(truss.joints.map((joint) => [joint.name, view.toPx(joint)]))
   const ways = directionsByJoint(truss, at)
 
-  for (const joint of truss.joints) drawJointSupport(under, joint, at.get(joint.name)!, hangs(ways.get(joint.name)!))
-  const isCrowded = truss.members.length > CROWDED
+  const isZoomed = isZoomedOut(truss, view.scale)
+  const full = inFull(selected, from)
+  const isSmall = (name: string) => isZoomed && !full.has(name)
+
+  for (const joint of truss.joints) {
+    const isAbove = hangs(ways.get(joint.name)!)
+    if (joint.support && isSmall(joint.name)) {
+      drawSmallSupport(under, joint.support, at.get(joint.name)!, { x: 0, y: isAbove ? -1 : 1 })
+    } else drawJointSupport(under, joint, at.get(joint.name)!, isAbove)
+  }
+  const isCrowded = isZoomed || truss.members.length > CROWDED
   const batches = new Map<string, { colour: string; width: number; ends: [Point, Point][] }>()
   truss.members.forEach(({ from, to }, n) => {
     const [a, b] = [at.get(from)!, at.get(to)!]
     const isSelected = selected?.kind === 'member' && selected.from === from && selected.to === to
     if (isSelected) line(under, [[a.x, a.y], [b.x, b.y]], `${COLOURS.selected}33`, 18)
     const kind = result?.ok ? forceKind(result.members[n]!.force) : null
-    const width = kind === 'zero' ? 2.5 : 5
+    const width = (kind === 'zero' ? 2.5 : 5) * (isZoomed && !isSelected ? 0.3 : 1)
     const colour = kind ? FORCE_COLOURS[kind] : COLOURS.ink
-    if (!isCrowded) return line(under, [[a.x, a.y], [b.x, b.y]], colour, width)
-    const batch = batches.get(colour)
+    if (!isCrowded || (isZoomed && isSelected)) return line(under, [[a.x, a.y], [b.x, b.y]], colour, width)
+    const key = `${colour} ${width}`
+    const batch = batches.get(key)
     if (batch) batch.ends.push([a, b])
-    else batches.set(colour, { colour, width, ends: [[a, b]] })
+    else batches.set(key, { colour, width, ends: [[a, b]] })
   })
   for (const { ends, colour, width } of batches.values()) lines(under, ends, colour, width)
   if (result?.ok && showDeflected) drawDeflected(under, truss, result, view)
 
-  for (const joint of truss.joints) drawJointLoads(over, joint, at.get(joint.name)!, ways.get(joint.name)!)
-  if (result?.ok) {
-    for (const reaction of result.reactions) {
-      drawReaction(over, reaction, at.get(reaction.joint)!, hangs(ways.get(reaction.joint)!))
-    }
-    drawForceLabels(over, result.members, at, isCrowded)
-  }
+  const ticks = tickArrows()
   for (const joint of truss.joints) {
-    const isSelected = selected?.kind === 'joint' && selected.name === joint.name
-    drawJoint(over, joint, at.get(joint.name)!, isSelected || from === joint.name)
+    if (isSmall(joint.name)) ticks.parts(at.get(joint.name)!, joint.right, joint.down)
+    else drawJointLoads(over, joint, at.get(joint.name)!, ways.get(joint.name)!)
   }
+  if (isZoomed) ticks.draw(over)
+  if (isZoomed) drawDots(over, truss.joints.flatMap(({ name }) => (full.has(name) ? [] : [at.get(name)!])))
+  const drawJoints = () => {
+    for (const joint of truss.joints) {
+      if (isSmall(joint.name)) continue
+      const isSelected = selected?.kind === 'joint' && selected.name === joint.name
+      drawJoint(over, joint, at.get(joint.name)!, isSelected || from === joint.name)
+    }
+  }
+  // Joints go over the values, but zoomed out under the few that are written.
+  if (isZoomed) drawJoints()
+  if (result?.ok) {
+    if (isZoomed) drawLargestValues(over, result, view, at, ways, selected)
+    else {
+      for (const reaction of result.reactions) {
+        drawReaction(over, reaction, at.get(reaction.joint)!, hangs(ways.get(reaction.joint)!))
+      }
+      drawForceLabels(over, result.members, at, isCrowded)
+    }
+  }
+  if (!isZoomed) drawJoints()
+}
+
+/** Zoomed out: the largest forces and reactions, and those of what is selected. */
+function drawLargestValues(
+  ctx: Context,
+  result: TrussSolution,
+  view: View,
+  at: Map<string, Point>,
+  ways: Map<string, Point[]>,
+  selected: Part | null,
+) {
+  const spot = (x: number, y: number, width: number) => ({ x, y, halfWidth: width / 2, halfHeight: 8 })
+  const forces = result.members.map(({ from, to, force }): Label => {
+    const [a, b] = [at.get(from)!, at.get(to)!]
+    const isSelected = selected?.kind === 'member' && selected.from === from && selected.to === to
+    return {
+      words: () => forceLabel(force),
+      colour: FORCE_COLOURS[forceKind(force)],
+      size: isSelected ? Infinity : Math.abs(force),
+      spots: (width) => [0.5, 0.36, 0.64].map((t) => spot(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, width)),
+    }
+  })
+  const reactions = result.reactions.flatMap(({ joint, right, up }) => {
+    const { x, y } = at.get(joint)!
+    const way = hangs(ways.get(joint)!) ? -1 : 1
+    const isSelected = selected?.kind === 'joint' && selected.name === joint
+    return reactionParts(right, up).map(({ size, arrow }, row): Label => ({
+      words: () => `${arrow} ${format(Math.abs(size))} kN`,
+      colour: COLOURS.reaction,
+      size: isSelected ? Infinity : Math.abs(size),
+      spots: (width) => [spot(x, y + way * (JOINT_RADIUS + 14 + row * 16), width)],
+    }))
+  })
+  const inTheWay = selected?.kind === 'joint' ? [at.get(selected.name)!] : []
+  writeLabels(
+    ctx,
+    view,
+    [...forces, ...reactions],
+    inTheWay.map(({ x, y }) => ({ x, y, halfWidth: JOINT_RADIUS, halfHeight: JOINT_RADIUS })),
+    MOST_VALUES,
+  )
 }
 
 /** A member being drawn, from a joint to the pointer. */
@@ -136,12 +205,14 @@ function drawForceLabels(ctx: Context, members: SolvedBar[], at: Map<string, Poi
   }
 }
 
-function drawReaction(ctx: Context, { right, up }: JointReaction, { x, y }: Point, isAbove: boolean) {
-  const parts = [
+const reactionParts = (right: number, up: number) =>
+  [
     { size: up, arrow: up < 0 ? '↓' : '↑' },
     { size: right, arrow: right < 0 ? '←' : '→' },
   ].filter(({ size }) => forceKind(size) !== 'zero')
-  parts.forEach(({ size, arrow }, row) =>
+
+function drawReaction(ctx: Context, { right, up }: JointReaction, { x, y }: Point, isAbove: boolean) {
+  reactionParts(right, up).forEach(({ size, arrow }, row) =>
     text(ctx, `${arrow} ${format(Math.abs(size))} kN`, x, y + (isAbove ? -1 : 1) * (JOINT_RADIUS + 42 + row * 16), {
       colour: COLOURS.reaction,
       bold: true,

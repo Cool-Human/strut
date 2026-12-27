@@ -4,11 +4,12 @@
 
 <script lang="ts">
   import DrawingBoard, { type BoardEdits, type Drawing, type Scene } from './DrawingBoard.svelte'
+  import { ZOOMED_OUT } from './crowding'
   import { drawPending, drawTruss } from './trussDraw'
   import { addJoint, addJointLoad, addMember, moveJoint, toggleSupport, type Part } from './trussEdits'
   import { exaggeration, FORCE_COLOURS } from './trussForces'
   import type { TrussEditor } from './trussEditor.svelte'
-  import { byName, type View } from './trussView'
+  import { isZoomedOut, byName, type View } from './trussView'
 
   let { editor, tool }: { editor: TrussEditor; tool: Tool } = $props()
 
@@ -90,16 +91,21 @@
 >
   {#snippet legend(view: View)}
     {const result = $derived(editor.shown.result)}
-    {#if result?.ok && !status}
+    {const isSolved = $derived(result?.ok && !status)}
+    {const isZoomed = $derived(isZoomedOut(editor.shown.project, view.scale))}
+    {#if isSolved || isZoomed}
       <div class="legend">
-        <span><i style:background={FORCE_COLOURS.tension}></i>T: tension (+)</span>
-        <span><i style:background={FORCE_COLOURS.compression}></i>C: compression (−)</span>
-        <span><i class="thin" style:background={FORCE_COLOURS.zero}></i>0: no force</span>
-        <span>in kN</span>
-        <label>
-          <input type="checkbox" bind:checked={showDeflected} />
-          Deflected shape, exaggerated ×{exaggeration(result, view.scale).toLocaleString('en-GB')}
-        </label>
+        {#if result?.ok && !status}
+          <span><i style:background={FORCE_COLOURS.tension}></i>T: tension (+)</span>
+          <span><i style:background={FORCE_COLOURS.compression}></i>C: compression (−)</span>
+          <span><i class="thin" style:background={FORCE_COLOURS.zero}></i>0: no force</span>
+          <span>in kN</span>
+          <label>
+            <input type="checkbox" bind:checked={showDeflected} />
+            Deflected shape, exaggerated ×{exaggeration(result, view.scale).toLocaleString('en-GB')}
+          </label>
+        {/if}
+        {#if isZoomed}<span>{ZOOMED_OUT}</span>{/if}
       </div>
     {/if}
   {/snippet}

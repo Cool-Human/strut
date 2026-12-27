@@ -1,7 +1,10 @@
 import { nodeName, type Beam, type Load, type Result, type Support } from '../solver'
 import type { Item } from './edits'
 import { format } from '../solver/format'
+import { isBeamCrowded, MOST_VALUES, thinner } from './crowding'
+import { writeLabels, type Label } from './labels'
 import { MOMENT_RADIUS, UDL_HEIGHT, udlLevel, type Layout } from './layout'
+import { drawSmallSupport, tickArrows } from './zoomedDraw'
 
 export const COLOURS = {
   ink: '#1f2933',
@@ -210,7 +213,7 @@ function drawLoad(ctx: Context, loads: Load[], index: number, layout: Layout, co
 }
 
 /** Distances between everything that has a position. */
-function drawDimensions(ctx: Context, beam: Beam, layout: Layout) {
+function drawDimensions(ctx: Context, beam: Beam, layout: Layout, isCrowded: boolean) {
   const y = layout.beamArea.top + layout.beamArea.height - 12
   const marks = [
     0,
@@ -220,8 +223,10 @@ function drawDimensions(ctx: Context, beam: Beam, layout: Layout) {
   ]
   const xs = [...new Set(marks)].sort((a, b) => a - b)
   line(ctx, [[layout.toPx(0), y], [layout.toPx(beam.length), y]], COLOURS.line, 1)
+  const isFree = thinner()
   xs.forEach((x, n) => {
     const px = layout.toPx(x)
+    if (isCrowded && !isFree({ x: px, y })) return
     line(ctx, [[px - 3, y + 4], [px + 3, y - 4]], COLOURS.soft, 1.5)
     const next = xs[n + 1]
     if (next === undefined) return
@@ -251,7 +256,8 @@ function drawReactions(ctx: Context, result: Result | null, layout: Layout) {
 }
 
 export function drawBeam(ctx: Context, beam: Beam, result: Result | null, layout: Layout, selected: Item | null) {
-  drawDimensions(ctx, beam, layout)
+  const isCrowded = isBeamCrowded(beam, layout.right - layout.left)
+  drawDimensions(ctx, beam, layout, isCrowded)
 
   const from = layout.toPx(0)
   ctx.fillStyle = COLOURS.ink
@@ -264,6 +270,7 @@ export function drawBeam(ctx: Context, beam: Beam, result: Result | null, layout
     ctx.fill()
   }
 
+  if (isCrowded) return drawCrowded(ctx, beam, result, layout, selected)
   beam.supports.forEach((support) => drawSupport(ctx, support, layout, beam.length))
   // Distributed loads first, so point loads and moments stay on top.
   const order = beam.loads.map((_, n) => n).sort((a, b) => rank(beam.loads[a]!) - rank(beam.loads[b]!))
@@ -276,3 +283,50 @@ export function drawBeam(ctx: Context, beam: Beam, result: Result | null, layout
 }
 
 const rank = (load: Load) => (load.type === 'udl' ? 0 : 1)
+
+/**
+ * Small marks for the supports, short arrows for the loads and the largest
+ * reactions. What is selected is drawn in full.
+ */
+function drawCrowded(ctx: Context, beam: Beam, result: Result | null, layout: Layout, selected: Item | null) {
+  const { beamY, toPx } = layout
+  const isFree = thinner()
+  beam.supports.forEach((support, index) => {
+    const at = { x: toPx(support.x), y: beamY + 3 }
+    if (selected?.kind === 'support' && selected.index === index) drawSupport(ctx, support, layout, beam.length)
+    else if (isFree(at)) drawSmallSupport(ctx, support.type, at, { x: 0, y: 1 })
+  })
+
+  const ticks = tickArrows()
+  const surface = beamY - 4
+  beam.loads.forEach((load, index) => {
+    if (selected?.kind === 'load' && selected.index === index) return
+    const x = toPx(load.type === 'udl' ? (load.start + load.end) / 2 : load.x)
+    // A moment has no way to push, so it is marked with a short slant.
+    if (load.type === 'moment') ticks.add({ x, y: surface }, { x: -Math.SQRT1_2, y: Math.SQRT1_2 })
+    else ticks.parts({ x, y: surface }, 0, load.type === 'udl' ? load.w : load.P)
+  })
+  ticks.draw(ctx)
+  if (selected?.kind === 'load') drawLoad(ctx, beam.loads, selected.index, layout, COLOURS.selected, [])
+
+  text(ctx, 'Zoomed out: most supports, loads and values are left out of the drawing.', 12, 14, {
+    colour: COLOURS.soft,
+    size: 12,
+    align: 'left',
+  })
+  if (!result?.ok) return
+  const chosen = selected?.kind === 'support' ? beam.supports[selected.index]!.x : null
+  const labels = result.reactions.flatMap(({ x, force, moment, type }) => {
+    const parts = [{ value: force, words: () => `${force < -5e-7 ? '↓' : '↑'} ${format(Math.abs(force))} kN` }]
+    if (type === 'fixed') {
+      parts.push({ value: moment, words: () => `${moment < -5e-7 ? '↻' : '↺'} ${format(Math.abs(moment))} kN·m` })
+    }
+    return parts.map(({ value, words }, row): Label => ({
+      words,
+      colour: COLOURS.reaction,
+      size: x === chosen ? Infinity : Math.abs(value),
+      spots: (width) => [{ x: toPx(x), y: beamY + 27 + row * 16, halfWidth: width / 2, halfHeight: 8 }],
+    }))
+  })
+  writeLabels(ctx, { width: layout.width }, labels, [], MOST_VALUES)
+}

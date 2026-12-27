@@ -41,6 +41,36 @@ export function fitView(truss: Pick<Sketch, 'joints'>, width: number, height: nu
   }
 }
 
+// When joints sit so close on screen that their circles and names would only
+// cover each other, the drawing is simplified.
+
+/** Pixels: a typical member shorter than this counts as zoomed out. */
+const CLOSEST = 28
+
+const medians = new WeakMap<Sketch['joints'], { members: Sketch['members']; median: number }>()
+
+/** The middle member length in metres, or Infinity if there are no members. */
+function medianLength({ joints, members }: Sketch): number {
+  // Asked for on every pointer move, so kept until either list changes.
+  const known = medians.get(joints)
+  if (known?.members === members) return known.median
+  const at = new Map(joints.map((joint) => [joint.name, joint]))
+  const lengths = new Float64Array(members.length)
+  let count = 0
+  for (const { from, to } of members) {
+    const [a, b] = [at.get(from), at.get(to)]
+    if (a && b) lengths[count++] = Math.hypot(b.x - a.x, b.y - a.y)
+  }
+  const median = count > 0 ? lengths.subarray(0, count).sort()[count >> 1]! : Infinity
+  medians.set(joints, { members, median })
+  return median
+}
+
+/** The typical member length on screen, in pixels. */
+export const typicalPx = (sketch: Sketch, scale: number) => medianLength(sketch) * scale
+
+export const isZoomedOut = (sketch: Sketch, scale: number) => typicalPx(sketch, scale) < CLOSEST
+
 /** Keeps the view still while editing, unless the truss no longer suits it. */
 export function keepOrFit(view: View, truss: Sketch, top = EDGE.top): View {
   const fitted = fitView(truss, view.width, view.height, top)
@@ -66,8 +96,11 @@ export function byName<J extends Sketch['joints'][number]>(joints: readonly J[])
 
 /** Finds what is under the pointer. Joints sit on top of members. */
 export function partAt(truss: Sketch, view: View, px: Point): Part | null {
+  // Zoomed out, joints are dots and close together, so only a click right by one
+  // is meant for it. The rest of each member stays free to click.
+  const isZoomed = isZoomedOut(truss, view.scale)
   let nearest: string | null = null
-  let gap = 17
+  let gap = isZoomed ? Math.min(Math.max(typicalPx(truss, view.scale) / 4, 2), 6) : 17
   for (const joint of truss.joints) {
     const at = view.toPx(joint)
     const next = Math.hypot(at.x - px.x, at.y - px.y)
@@ -77,9 +110,18 @@ export function partAt(truss: Sketch, view: View, px: Point): Part | null {
   if (nearest !== null) return { kind: 'joint', name: nearest }
 
   const joints = byName(truss.joints)
-  const bar = truss.members.find(
-    ({ from, to }) => distanceToLine(px, view.toPx(joints.get(from)!), view.toPx(joints.get(to)!)) <= 8,
-  )
+  const off = ({ from, to }: Sketch['members'][number]) =>
+    distanceToLine(px, view.toPx(joints.get(from)!), view.toPx(joints.get(to)!))
+  // Zoomed out, several members are within reach, so the nearest is taken.
+  let bar: Sketch['members'][number] | undefined
+  let reach = 8
+  for (const member of truss.members) {
+    const next = off(member)
+    if (next > reach || (bar && next === reach)) continue
+    bar = member
+    reach = next
+    if (!isZoomed) break
+  }
   return bar ? { kind: 'member', from: bar.from, to: bar.to } : null
 }
 

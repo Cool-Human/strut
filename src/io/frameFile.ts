@@ -29,11 +29,13 @@ export function readFrame(data: unknown): Frame | null {
     from !== to && places.has(from) && places.has(to) && groupNames.has(group)
   if (!members.every(isWhole)) return null
 
+  // Looked up, so no load searches every member. Names hold no spaces.
+  const ends = new Set(members.map(({ from, to }) => `${from} ${to}`))
   const isOnSomething = (load: FrameLoad) => {
     if (load.type === 'joint') return places.has(load.joint)
     // A load names its member's ends in the member's own order, or the app cannot show it.
     // Its distance along may be wrong: the app says so, and work saved half-typed must open.
-    return members.some((bar) => bar.from === load.from && bar.to === load.to)
+    return ends.has(`${load.from} ${load.to}`)
   }
   if (!cases.every(({ loads }) => loads.every(isOnSomething))) return null
   return { joints, members, groups, cases, combinations }

@@ -30,21 +30,21 @@ export function solveJob<R>(job: Problem | Job<R>): R | Problem {
 export const held = (right: boolean, up: boolean, turn: boolean) => (right ? 1 : 0) + (up ? 2 : 0) + (turn ? 4 : 0)
 
 /**
- * Lays out the input: per node x, y, held, right, up, moment; per member from,
- * to, EA, EI, release at from, release at to; per load member, kind, a, b,
- * right, up, moment.
+ * The input, with room for the nodes and members and the loads put in. Per node
+ * x, y, held, right, up, moment; per member from, to, EA, EI, release at from,
+ * release at to; per load member, kind, a, b, right, up, moment. The caller
+ * writes the nodes from `nodesAt` and the members from `membersAt`, six to each.
  */
-export function pack(nodes: number[][], members: number[][], loads: number[][]): Float64Array<ArrayBuffer> {
-  const input = new Float64Array(3 + 6 * nodes.length + 6 * members.length + 7 * loads.length)
-  input.set([nodes.length, members.length, loads.length])
-  let at = 3
-  for (const rows of [nodes, members, loads]) {
-    for (const row of rows) {
-      input.set(row, at)
-      at += row.length
-    }
-  }
-  return input
+export function pack(nodes: number, members: number, loads: number[]) {
+  const nodesAt = 3
+  const membersAt = nodesAt + 6 * nodes
+  const loadsAt = membersAt + 6 * members
+  const input = new Float64Array(loadsAt + loads.length)
+  input[0] = nodes
+  input[1] = members
+  input[2] = loads.length / 7
+  input.set(loads, loadsAt)
+  return { input, nodesAt, membersAt }
 }
 
 export const POINT = 0

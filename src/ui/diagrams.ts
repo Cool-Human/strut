@@ -1,5 +1,6 @@
 import { valuesOn, type PointValues, type Solution } from '../solver'
 import { Boxes } from './boxes'
+import { MOST_VALUES } from './crowding'
 import { COLOURS, line, text, type Context } from './draw'
 import { format } from '../solver/format'
 import type { Box, Layout } from './layout'
@@ -94,12 +95,23 @@ function valuesFor({ value }: Diagram, solution: Solution) {
   }
 }
 
-/** Draws the three diagrams. Their notes and values go on `labels`. */
-export function drawDiagrams(ctx: Context, labels: Context, solution: Solution, layout: Layout): Plot[] {
-  return DIAGRAMS.map((diagram) => drawDiagram(ctx, labels, diagram, solution, layout))
+/**
+ * Draws the three diagrams. Their notes and values go on `labels`. A crowded
+ * beam gets only the largest values.
+ */
+export function drawDiagrams(ctx: Context, labels: Context, solution: Solution, layout: Layout, isCrowded = false): Plot[] {
+  const most = isCrowded ? MOST_VALUES : Infinity
+  return DIAGRAMS.map((diagram) => drawDiagram(ctx, labels, diagram, solution, layout, most))
 }
 
-function drawDiagram(ctx: Context, labels: Context, diagram: Diagram, solution: Solution, layout: Layout): Plot {
+function drawDiagram(
+  ctx: Context,
+  labels: Context,
+  diagram: Diagram,
+  solution: Solution,
+  layout: Layout,
+  most: number,
+): Plot {
   const { title, note, unit, colour, up, closes } = diagram
   const { toPx } = layout
   const box = diagram.area(layout)
@@ -134,21 +146,46 @@ function drawDiagram(ctx: Context, labels: Context, diagram: Diagram, solution: 
 
   const plotted = curve.map(([x, v]): [number, number] => [toPx(x), toY(v)])
   // Far more points than pixels, as on a beam with thousands of spans.
-  const points = plotted.length > 4 * layout.width ? thinned(plotted) : plotted
-  if (closes && !isFlat) {
+  const isDense = plotted.length > 4 * layout.width
+  if (closes && !isFlat && !isDense) {
     ctx.beginPath()
-    points.forEach(([x, y]) => ctx.lineTo(x, y))
+    plotted.forEach(([x, y]) => ctx.lineTo(x, y))
     ctx.closePath()
     ctx.fillStyle = `${colour}20`
     ctx.fill()
   }
   line(ctx, [[layout.left, axis], [layout.right, axis]], closes ? COLOURS.soft : COLOURS.line, 1)
-  line(ctx, isFlat ? [[layout.left, axis], [layout.right, axis]] : points, colour, 2)
+  if (isDense && !isFlat) drawColumns(ctx, plotted, colour, closes ? axis : null)
+  else line(ctx, isFlat ? [[layout.left, axis], [layout.right, axis]] : plotted, colour, 2)
 
   if (note && noteFits) text(labels, note, titleEnd + 10, box.top + 14, { colour: COLOURS.soft, size: 12, align: 'left' })
   if (isFlat) text(labels, 'zero everywhere', layout.width / 2, axis - 12, { colour: COLOURS.soft })
-  else drawLabels(labels, diagram, solution, layout, at, toY)
+  else drawLabels(labels, diagram, solution, layout, at, toY, most)
   return { diagram, top: box.top, toY, titleEnd }
+}
+
+/**
+ * A curve with many points to each pixel fills the space between its highest
+ * and lowest in every column. One bar a column looks the same and is far
+ * quicker to draw than a line that goes up and down thousands of times.
+ */
+function drawColumns(ctx: Context, points: [number, number][], colour: string, axis: number | null) {
+  const columns = thinned(points)
+  for (let start = 0, end = 0; start < columns.length; start = end) {
+    const column = Math.floor(columns[start]![0])
+    let [high, low] = [columns[start]![1], columns[start]![1]]
+    for (end = start; end < columns.length && Math.floor(columns[end]![0]) === column; end++) {
+      high = Math.min(high, columns[end]![1])
+      low = Math.max(low, columns[end]![1])
+    }
+    // The shading runs from the curve to the line, as for any other diagram.
+    if (axis !== null) {
+      ctx.fillStyle = `${colour}20`
+      ctx.fillRect(column, Math.min(high, axis), 1, Math.max(low, axis) - Math.min(high, axis))
+    }
+    ctx.fillStyle = colour
+    ctx.fillRect(column, high - 1, 1, low - high + 2)
+  }
 }
 
 /**
@@ -205,6 +242,7 @@ function drawLabels(
   layout: Layout,
   at: (x: number) => { left: number; right: number },
   toY: (v: number) => number,
+  most: number,
 ) {
   const { closes, colour, up } = diagram
   const labels: { x: number; value: number; align: CanvasTextAlign }[] = []
@@ -216,7 +254,9 @@ function drawLabels(
   labels.sort((a, b) => Math.abs(b.value) - Math.abs(a.value))
 
   const used = new Boxes<[number, number, number, number]>(64, 16)
+  let written = 0
   for (const { x, value, align } of labels) {
+    if (written >= most) break
     if (isZero(value)) continue
     const words = closes ? format(value) : `${format(Math.abs(value))} mm ${value < 0 ? 'down' : 'up'}`
     ctx.font = '13px system-ui, sans-serif'
@@ -233,6 +273,7 @@ function drawLabels(
     )
     if (collides) continue
     used.add([from, from + width, y - 8, y + 8], from, from + width, y - 8, y + 8)
+    written++
     text(ctx, words, from, y, { colour, align: 'left' })
   }
 }

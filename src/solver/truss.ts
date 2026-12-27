@@ -20,24 +20,31 @@ export function prepareTruss(truss: Truss): Problem | Job<TrussResult> {
     const j = indexOf.get(bar.to)!
     return { bar, i, j, ...direction(joints[i]!, joints[j]!) }
   })
-  const free = joints.flatMap((joint, n) => [
-    ...(joint.support === 'pin' ? [] : [2 * n]),
-    ...(joint.support === null ? [2 * n + 1] : []),
-  ])
-  const input = pack(
-    joints.map((joint) => [
-      joint.x,
-      joint.y,
-      held(joint.support === 'pin', joint.support !== null, false),
-      joint.right,
-      -joint.down,
-      0,
-    ]),
-    // Both ends released makes a pin-ended member. EI then does nothing, but
-    // the engine wants one above zero.
-    bars.map(({ i, j }) => [i, j, EA, 1, 1, 1]),
-    [],
-  )
+  const free: number[] = []
+  joints.forEach((joint, n) => {
+    if (joint.support !== 'pin') free.push(2 * n)
+    if (joint.support === null) free.push(2 * n + 1)
+  })
+  const { input, nodesAt, membersAt } = pack(joints.length, bars.length, [])
+  joints.forEach(({ x, y, support, right, down }, n) => {
+    const at = nodesAt + 6 * n
+    input[at] = x
+    input[at + 1] = y
+    input[at + 2] = held(support === 'pin', support !== null, false)
+    input[at + 3] = right
+    input[at + 4] = -down
+  })
+  // Both ends released makes a pin-ended member. EI then does nothing, but the
+  // engine wants one above zero.
+  bars.forEach(({ i, j }, n) => {
+    const at = membersAt + 6 * n
+    input[at] = i
+    input[at + 1] = j
+    input[at + 2] = EA
+    input[at + 3] = 1
+    input[at + 4] = 1
+    input[at + 5] = 1
+  })
 
   const finish = (output: Float64Array): TrussResult => {
     const solved = readOutput(output, joints.length, bars.length)

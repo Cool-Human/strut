@@ -52,9 +52,10 @@ export function prepareFrame(frame: Frame, choice: LoadChoice): Problem | Job<Fr
 
   const indexOf = new Map(joints.map((joint, n) => [joint.name, n]))
   const bars = members.map((member): Bar => readBar(member, joints, indexOf, groups))
-  const onMembers: number[][] = []
+  const onMembers: number[] = []
+  const turning = turningJoints(members)
   const badLoad =
-    applyLoads(loads, bars, indexOf, (row) => onMembers.push(row)) ?? findStrayMoment(loads, joints, members)
+    applyLoads(loads, bars, indexOf, (row) => onMembers.push(...row)) ?? findStrayMoment(loads, joints, turning)
   if (badLoad) return invalid(badLoad)
   const unsupported = findUnsupported(joints)
   if (unsupported) return unsupported
@@ -68,32 +69,35 @@ export function prepareFrame(frame: Frame, choice: LoadChoice): Problem | Job<Fr
     total[1] -= load.down
     total[2] += load.moment
   }
-  const turning = turningJoints(members)
   const turns = joints.map((joint) => joint.support === 'fixed' || turning.has(joint.name))
-  const free = joints.flatMap(({ support }, n) => [
-    ...(support === 'pin' || support === 'fixed' ? [] : [3 * n]),
-    ...(support === null ? [3 * n + 1] : []),
-    ...(support !== 'fixed' && turns[n] ? [3 * n + 2] : []),
-  ])
-  const input = pack(
-    joints.map(({ x, y, support }, n) => [
-      x,
-      y,
-      held(support === 'pin' || support === 'fixed', support !== null, support === 'fixed'),
-      ...onJoints[n]!,
-    ]),
-    // Each member goes in as it is read, so its loads and results are measured
-    // from the same end here and in the engine.
-    bars.map(({ dofs, EA, EI, releaseStart, releaseEnd }) => [
-      dofs[0]! / 3,
-      dofs[3]! / 3,
-      EA,
-      EI,
-      Number(releaseStart),
-      Number(releaseEnd),
-    ]),
-    onMembers,
-  )
+  const free: number[] = []
+  joints.forEach(({ support }, n) => {
+    if (support !== 'pin' && support !== 'fixed') free.push(3 * n)
+    if (support === null) free.push(3 * n + 1)
+    if (support !== 'fixed' && turns[n]) free.push(3 * n + 2)
+  })
+  const { input, nodesAt, membersAt } = pack(joints.length, bars.length, onMembers)
+  joints.forEach(({ x, y, support }, n) => {
+    const at = nodesAt + 6 * n
+    const load = onJoints[n]!
+    input[at] = x
+    input[at + 1] = y
+    input[at + 2] = held(support === 'pin' || support === 'fixed', support !== null, support === 'fixed')
+    input[at + 3] = load[0]
+    input[at + 4] = load[1]
+    input[at + 5] = load[2]
+  })
+  // Each member goes in as it is read, so its loads and results are measured
+  // from the same end here and in the engine.
+  bars.forEach(({ dofs, EA, EI, releaseStart, releaseEnd }, n) => {
+    const at = membersAt + 6 * n
+    input[at] = dofs[0]! / 3
+    input[at + 1] = dofs[3]! / 3
+    input[at + 2] = EA
+    input[at + 3] = EI
+    input[at + 4] = Number(releaseStart)
+    input[at + 5] = Number(releaseEnd)
+  })
 
   const finish = (output: Float64Array): FrameResult => {
     const solved = readOutput(output, joints.length, bars.length)
@@ -191,14 +195,20 @@ export function applyLoads(
   indexOf: Map<string, number>,
   each: (row: number[]) => void = () => {},
 ): string | null {
-  // By the names of its ends, either way round.
-  const barOn = new Map<string, number>()
+  // By the joints at its ends, either way round, as one number.
+  const count = indexOf.size
+  const barOn = new Map<number, number>()
   bars.forEach(({ start, end }, n) => {
-    barOn.set(JSON.stringify([start, end]), n).set(JSON.stringify([end, start]), n)
+    const [i, j] = [indexOf.get(start)!, indexOf.get(end)!]
+    barOn.set(i * count + j, n).set(j * count + i, n)
   })
+  const barBetween = (from: string, to: string) => {
+    const [i, j] = [indexOf.get(from), indexOf.get(to)]
+    return i === undefined || j === undefined ? undefined : barOn.get(i * count + j)
+  }
   for (const load of loads) {
     const sizes = load.type === 'joint' ? [load.right, load.down, load.moment] : [load.right, load.down]
-    const n = load.type === 'joint' ? undefined : barOn.get(JSON.stringify([load.from, load.to]))
+    const n = load.type === 'joint' ? undefined : barBetween(load.from, load.to)
     const bar = n === undefined ? undefined : bars[n]
     if (load.type === 'joint' ? !indexOf.has(load.joint) : !bar) {
       return 'A load is on something that was deleted. Remove it.'
@@ -227,15 +237,19 @@ export function applyLoads(
 
 /** The joints where some member end passes moment to the joint. */
 function turningJoints(members: FrameBar[]): Set<string> {
-  return new Set(members.flatMap((m) => [...(m.releaseFrom ? [] : [m.from]), ...(m.releaseTo ? [] : [m.to])]))
+  const turning = new Set<string>()
+  for (const { from, to, releaseFrom, releaseTo } of members) {
+    if (!releaseFrom) turning.add(from)
+    if (!releaseTo) turning.add(to)
+  }
+  return turning
 }
 
-function findStrayMoment(loads: FrameLoad[], joints: FrameJoint[], members: FrameBar[]): string | null {
+function findStrayMoment(loads: FrameLoad[], joints: FrameJoint[], turning: Set<string>): string | null {
   const moments = new Map<string, number>()
   for (const load of loads) {
     if (load.type === 'joint') moments.set(load.joint, (moments.get(load.joint) ?? 0) + load.moment)
   }
-  const turning = turningJoints(members)
   for (const { name, support } of joints) {
     if (support === 'fixed' || turning.has(name)) continue
     if (Math.abs(moments.get(name) ?? 0) > 1e-9) {

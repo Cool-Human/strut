@@ -1,6 +1,6 @@
 // Values along frame members, from the equilibrium of their solved end forces.
 
-import { evaluate, findExtremes, quadraticRoots, segmentsAt } from './diagrams'
+import { evaluate, findForceExtremes, movementBound, OUT_OF_REACH, quadraticRoots, segmentsAt } from './diagrams'
 import type { FrameSegment, FrameSolution, MemberValues, SolvedFrameBar } from './frameTypes'
 import type { Extreme } from './types'
 
@@ -33,7 +33,7 @@ function larger<T extends { value: number }>(best: T | null, next: T): T {
 
 /** The axial force, shear and moment largest in size on a member, signed. */
 export function memberPeaks(member: SolvedFrameBar): { N: Extreme; V: Extreme; M: Extreme } {
-  const { maxV, minV, maxM, minM } = findExtremes(member.segments, member.EI)
+  const { maxV, minV, maxM, minM } = findForceExtremes(member.segments, member.EI)
   const either = (a: Extreme, b: Extreme) => [a, b].sort((p, q) => p.x - q.x).reduce<Extreme | null>(larger, null)!
   const axial = member.segments.flatMap(({ x0, x1, N0, p }) => [
     { x: x0, value: N0 },
@@ -82,6 +82,19 @@ function searchPeaks({ members }: FrameSolution): FramePeaks {
     if (Math.abs(value) >= floor) peaks[key] = larger(peaks[key], { member, x, value })
   }
 
+  // Movement: the ends and middle of every segment first, to have something to beat.
+  const reached = { sideways: 0, vertical: 0 }
+  for (const bar of members) {
+    for (const segment of bar.segments) {
+      const { x0, x1 } = segment
+      for (const x of [x0, (x0 + x1) / 2, x1]) {
+        const { u, y } = movedAt(bar, segment, x)
+        reached.sideways = Math.max(reached.sideways, Math.abs(bar.cos * u - bar.sin * y))
+        reached.vertical = Math.max(reached.vertical, Math.abs(bar.sin * u + bar.cos * y))
+      }
+    }
+  }
+
   members.forEach((bar, n) => {
     const { V, M } = memberPeaks(bar)
     offer('shear', n, V, 5e-7)
@@ -91,24 +104,37 @@ function searchPeaks({ members }: FrameSolution): FramePeaks {
         offer(point.value > 0 ? 'tension' : 'compression', n, point, 5e-7)
       }
     }
-    for (const point of movementPeaks(bar, bar.cos, -bar.sin)) offer('sideways', n, point, 1e-10)
-    for (const point of movementPeaks(bar, bar.sin, bar.cos)) offer('vertical', n, point, 1e-10)
+    for (const point of movementPeaks(bar, bar.cos, -bar.sin, reached.sideways)) offer('sideways', n, point, 1e-10)
+    for (const point of movementPeaks(bar, bar.sin, bar.cos, reached.vertical)) offer('vertical', n, point, 1e-10)
   })
   return peaks
 }
 
+/** The movement along and across a member at x, within one of its segments. */
+function movedAt(member: SolvedFrameBar, segment: FrameSegment, x: number): { u: number; y: number } {
+  const { x0, N0, p, u0 } = segment
+  const s = x - x0
+  return { u: u0 + (N0 * s - (p * s ** 2) / 2) / member.EA, y: evaluate(segment, x, member.EI).y }
+}
+
 /**
  * Where the movement in one global direction, a·u + b·y, may be largest: the
- * ends, and every point where it stops growing.
+ * ends, and every point where it stops growing. A segment that cannot come near
+ * `reached`, a size the frame is known to move, gives only its ends.
  */
-function movementPeaks(member: SolvedFrameBar, a: number, b: number): Extreme[] {
+function movementPeaks(member: SolvedFrameBar, a: number, b: number, reached: number): Extreme[] {
   return member.segments.flatMap((segment) => {
     const { x0, x1, N0, V0, M0, w, p, u0 } = segment
     const value = (x: number) => {
-      const s = x - x0
-      const u = u0 + (N0 * s - (p * s ** 2) / 2) / member.EA
-      return { x, value: a * u + b * evaluate(segment, x, member.EI).y }
+      const { u, y } = movedAt(member, segment, x)
+      return { x, value: a * u + b * y }
     }
+    const sides = [value(x0), value(x1)]
+    const endValue = Math.max(Math.abs(sides[0]!.value), Math.abs(sides[1]!.value))
+    const L = x1 - x0
+    const along = (Math.abs(u0) + (Math.abs(N0) * L + Math.abs(p) * L ** 2) / member.EA) * Math.abs(a)
+    const bound = movementBound(segment, member.EI, endValue, b, Math.abs(a * p) / member.EA, along)
+    if (bound < reached * OUT_OF_REACH) return sides
     const rate = (x: number) =>
       (a * (N0 - p * (x - x0))) / member.EA + b * evaluate(segment, x, member.EI).slope
 

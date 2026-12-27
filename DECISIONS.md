@@ -202,3 +202,13 @@ Where the spec left room, the simplest reasonable option was chosen.
   running the same crate was timed inside the desktop app, copying included. It was
   slower in 11 of 12 cases, and won only for a 10,000-member frame, by 98 ms to 108 ms.
   The numbers are in `bench/native-call.json`.
+- **A truss or frame is zoomed out when the middle member length is under 28 px on
+  screen.** Joints become dots, supports and releases small marks, loads short arrows with
+  no heads or labels, and only the 20 largest values are written. What is selected is drawn
+  in full. All the built-in examples stay above 28 px on a narrow phone.
+- **Zoomed out, members are drawn thinner, and a click has to be right by a joint to take
+  it.** Otherwise the lines merge, and no member could be clicked.
+- **A beam is crowded when its supports and loads average under 3 px apart.** It gets the
+  same small marks and 20 largest values, and dense diagrams are drawn one bar to a pixel.
+- **Peak searches skip a segment only when an upper bound shows it is more than a
+  millionth short of a value already reached**, so equal peaks are named as before.

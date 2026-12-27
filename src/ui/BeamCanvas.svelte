@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isBeamCrowded } from './crowding'
   import { drawDiagrams, drawHoverLine, drawHoverValues, keyPositions } from './diagrams'
   import { drawBeam } from './draw'
   import { dragTo, itemAt, type Handle } from './edits'
@@ -47,7 +48,8 @@
     drawBeam(fresh(beamLayer, ratio), shown.project, shown.result, drawLayout, selected)
     const diagrams = fresh(diagramLayer, ratio)
     const labels = fresh(labelLayer, ratio)
-    const plots = solution ? drawDiagrams(diagrams, labels, solution, drawLayout) : []
+    const isCrowded = isBeamCrowded(shown.project, drawLayout.right - drawLayout.left)
+    const plots = solution ? drawDiagrams(diagrams, labels, solution, drawLayout, isCrowded) : []
     return { ratio, plots }
   })
 

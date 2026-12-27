@@ -1,5 +1,6 @@
 import type { Frame, FrameBar, FrameJoint, FrameLoad, FrameReaction, FrameResult } from '../solver'
 import { format } from '../solver/format'
+import { inFull, MOST_VALUES } from './crowding'
 import { arrow, COLOURS, hatch, line, lines, text, turn, type Context } from './draw'
 import type { Part, Point } from './trussEdits'
 import {
@@ -14,7 +15,9 @@ import {
   JOINT_RADIUS,
   towards,
 } from './trussDraw'
-import { byName, type View } from './trussView'
+import { isZoomedOut, byName, type View } from './trussView'
+import { writeLabels, type Label } from './labels'
+import { drawDots, drawSmallSupport, tickArrows } from './zoomedDraw'
 
 /** Room above the top joints for their loads, clear of the hint. */
 export const HEADROOM = 155
@@ -50,17 +53,29 @@ export function drawFrame(under: Context, over: Context, { frame, loads, result,
     }),
   )
 
-  drawSupports(under, frame, at, ways)
+  const isZoomed = isZoomedOut(frame, view.scale)
+  const full = inFull(selected, from)
+  const isSmall = (name: string) => isZoomed && !full.has(name)
+  /** Whether a load is drawn as a tick: zoomed out, and not on what is selected. */
+  const isTick = (load: FrameLoad) =>
+    isZoomed &&
+    !(load.type === 'joint'
+      ? selected?.kind === 'joint' && selected.name === load.joint
+      : selected?.kind === 'member' && selected.from === load.from && selected.to === load.to)
+  const ticks = tickArrows()
+
+  drawSupports(under, frame, at, ways, isZoomed ? full : null)
   const ends: [Point, Point][] = []
   for (const bar of frame.members) {
     const [a, b] = [at.get(bar.from)!, at.get(bar.to)!]
     const isSelected = selected?.kind === 'member' && selected.from === bar.from && selected.to === bar.to
     if (isSelected) line(under, [[a.x, a.y], [b.x, b.y]], `${COLOURS.selected}33`, 18)
-    if (frame.members.length > CROWDED) ends.push([a, b])
+    if (isZoomed && isSelected) line(under, [[a.x, a.y], [b.x, b.y]], COLOURS.ink, 4)
+    else if (isZoomed || frame.members.length > CROWDED) ends.push([a, b])
     else line(under, [[a.x, a.y], [b.x, b.y]], COLOURS.ink, 4)
   }
-  lines(under, ends, COLOURS.ink, 4)
-  for (const bar of frame.members) drawReleases(under, bar, at)
+  lines(under, ends, COLOURS.ink, isZoomed ? 1.5 : 4)
+  drawAllReleases(under, frame, at, isZoomed ? selected : null, isZoomed)
 
   // Uniform loads first, so point loads and moments stay on top.
   const points = loads.filter((load) => load.type === 'point')
@@ -74,6 +89,10 @@ export function drawFrame(under: Context, over: Context, { frame, loads, result,
   for (const load of loads) {
     if (load.type !== 'uniform') continue
     const [a, b] = [at.get(load.from)!, at.get(load.to)!]
+    if (isTick(load)) {
+      ticks.parts({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, load.right, load.down)
+      continue
+    }
     const length = Math.hypot(b.x - a.x, b.y - a.y)
     const pointsAt = (pointsOn.get(`${load.from} ${load.to}`) ?? []).map((along) => (along * view.scale) / length)
     drawParts(load, (size, way) => drawUniform(over, a, b, size, way, pointsAt))
@@ -82,34 +101,88 @@ export function drawFrame(under: Context, over: Context, { frame, loads, result,
     const [a, b] = [at.get(load.from)!, at.get(load.to)!]
     const share = (load.at * view.scale) / Math.hypot(b.x - a.x, b.y - a.y)
     const tip = { x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share }
-    drawParts(load, (size, way) => drawPoint(over, a, b, tip, size, way))
+    if (isTick(load)) ticks.parts(tip, load.right, load.down)
+    else drawParts(load, (size, way) => drawPoint(over, a, b, tip, size, way))
   }
   for (const load of loads) {
     if (load.type !== 'joint') continue
     const centre = at.get(load.joint)!
+    if (isTick(load)) {
+      ticks.parts(centre, load.right, load.down)
+      // A moment has no way to push, so it is marked with a short slant.
+      if (load.moment !== 0) ticks.add(centre, { x: -Math.SQRT1_2, y: Math.SQRT1_2 })
+      continue
+    }
     const used = taken.get(load.joint)!
     drawJointArrows(over, centre, used, load.right, load.down)
     if (load.moment !== 0) drawMoment(over, centre, used, load.moment)
   }
 
-  if (result?.ok) {
+  if (isZoomed) {
+    ticks.draw(over)
+    drawDots(over, frame.joints.flatMap(({ name }) => (full.has(name) ? [] : [at.get(name)!])))
+  }
+  if (result?.ok && !isZoomed) {
     const joints = byName(frame.joints)
     for (const reaction of result.reactions) {
       drawReaction(over, joints.get(reaction.joint)!, reaction, at.get(reaction.joint)!, ways.get(reaction.joint)!)
     }
   }
   for (const joint of frame.joints) {
+    if (isSmall(joint.name)) continue
     const isSelected = selected?.kind === 'joint' && selected.name === joint.name
     drawJoint(over, joint, at.get(joint.name)!, isSelected || from === joint.name)
   }
+  if (result?.ok && isZoomed) drawLargestReactions(over, result.reactions, view, at, ways, selected)
 }
 
-export function drawSupports(ctx: Context, frame: Frame, at: Map<string, Point>, ways: Map<string, Point[]>) {
+/** `full` is null unless zoomed out, when only its joints get full supports. */
+export function drawSupports(
+  ctx: Context,
+  frame: Frame,
+  at: Map<string, Point>,
+  ways: Map<string, Point[]>,
+  full: Set<string> | null = null,
+) {
   for (const joint of frame.joints) {
+    if (!joint.support) continue
     const centre = at.get(joint.name)!
-    if (joint.support === 'fixed') drawFixed(ctx, centre, fixedSide(ways.get(joint.name)!))
+    const side = () => supportSide(joint.support, ways.get(joint.name)!)
+    if (full && !full.has(joint.name)) drawSmallSupport(ctx, joint.support, centre, side())
+    else if (joint.support === 'fixed') drawFixed(ctx, centre, side())
     else drawJointSupport(ctx, { support: joint.support }, centre, hangs(ways.get(joint.name)!))
   }
+}
+
+/** The way from a joint to where its support is drawn. */
+const supportSide = (support: FrameJoint['support'], directions: Point[]): Point =>
+  support === 'fixed' ? fixedSide(directions) : { x: 0, y: hangs(directions) ? -1 : 1 }
+
+/** Zoomed out: the largest reactions, and those at a selected joint. */
+function drawLargestReactions(
+  ctx: Context,
+  reactions: FrameReaction[],
+  view: View,
+  at: Map<string, Point>,
+  ways: Map<string, Point[]>,
+  selected: Part | null,
+) {
+  const labels = reactions.flatMap(({ joint, type, right, up, moment }) => {
+    const { x, y } = at.get(joint)!
+    const side = supportSide(type, ways.get(joint)!)
+    const isSelected = selected?.kind === 'joint' && selected.name === joint
+    return reactionParts(right, up, moment).map(({ size, sign, unit }, row): Label => ({
+      words: () => `${sign} ${format(Math.abs(size))} ${unit}`,
+      colour: COLOURS.reaction,
+      size: isSelected ? Infinity : Math.abs(size),
+      spots: (width) => {
+        const further = JOINT_RADIUS + 14 + row * 16
+        const aside = side.x === 0 ? 0 : side.x * (width / 2 + JOINT_RADIUS + 3)
+        return [{ x: x + aside, y: y + (side.x === 0 ? side.y * further : row * 16), halfWidth: width / 2, halfHeight: 8 }]
+      },
+    }))
+  })
+  writeLabels(ctx, view, labels, [], MOST_VALUES)
 }
 
 /** The right and down parts of a load are drawn separately. */
@@ -199,13 +272,14 @@ function drawMoment(ctx: Context, centre: Point, taken: Point[], moment: number)
   label(ctx, `${format(Math.abs(moment))} kN·m`, shift(centre, corner, 34), corner)
 }
 
+const releaseEnds = (bar: FrameBar, at: Map<string, Point>) => [
+  { released: bar.releaseFrom, here: at.get(bar.from)!, there: at.get(bar.to)! },
+  { released: bar.releaseTo, here: at.get(bar.to)!, there: at.get(bar.from)! },
+]
+
 /** Releases are small open circles on the member, clear of the joint. */
 export function drawReleases(ctx: Context, bar: FrameBar, at: Map<string, Point>) {
-  const ends = [
-    { released: bar.releaseFrom, here: at.get(bar.from)!, there: at.get(bar.to)! },
-    { released: bar.releaseTo, here: at.get(bar.to)!, there: at.get(bar.from)! },
-  ]
-  for (const { released, here, there } of ends) {
+  for (const { released, here, there } of releaseEnds(bar, at)) {
     if (!released) continue
     const length = Math.hypot(there.x - here.x, there.y - here.y)
     const x = here.x + ((there.x - here.x) * RELEASE_AT) / length
@@ -218,6 +292,27 @@ export function drawReleases(ctx: Context, bar: FrameBar, at: Map<string, Point>
     ctx.lineWidth = 2
     ctx.stroke()
   }
+}
+
+/** Every release: in full, or as a dot unless it is on the selected member. */
+export function drawAllReleases(
+  ctx: Context,
+  frame: Frame,
+  at: Map<string, Point>,
+  selected: Part | null,
+  isZoomed: boolean,
+) {
+  const dots: Point[] = []
+  for (const bar of frame.members) {
+    const isSelected = selected?.kind === 'member' && selected.from === bar.from && selected.to === bar.to
+    if (!isZoomed || isSelected) drawReleases(ctx, bar, at)
+    else {
+      for (const { released, here, there } of releaseEnds(bar, at)) {
+        if (released) dots.push({ x: here.x + (there.x - here.x) / 4, y: here.y + (there.y - here.y) / 4 })
+      }
+    }
+  }
+  if (dots.length) drawDots(ctx, dots)
 }
 
 /** Below, left, above and right, on screen. */
@@ -242,6 +337,13 @@ function drawFixed(ctx: Context, { x, y }: Point, side: Point) {
   ctx.restore()
 }
 
+const reactionParts = (right: number, up: number, moment: number) =>
+  [
+    { size: up, sign: up < 0 ? '↓' : '↑', unit: 'kN' },
+    { size: right, sign: right < 0 ? '←' : '→', unit: 'kN' },
+    { size: moment, sign: moment < 0 ? '↻' : '↺', unit: 'kN·m' },
+  ].filter(({ size }) => Math.abs(size) >= 5e-7)
+
 /** Forces and moment at a support, written outside it. */
 function drawReaction(
   ctx: Context,
@@ -250,14 +352,9 @@ function drawReaction(
   centre: Point,
   directions: Point[],
 ) {
-  const words = [
-    { size: up, sign: up < 0 ? '↓' : '↑', unit: 'kN' },
-    { size: right, sign: right < 0 ? '←' : '→', unit: 'kN' },
-    { size: moment, sign: moment < 0 ? '↻' : '↺', unit: 'kN·m' },
-  ]
-    .filter(({ size }) => Math.abs(size) >= 5e-7)
+  const words = reactionParts(right, up, moment)
     .map(({ size, sign, unit }) => `${sign} ${format(Math.abs(size))} ${unit}`)
-  const side = joint.support === 'fixed' ? fixedSide(directions) : { x: 0, y: hangs(directions) ? -1 : 1 }
+  const side = supportSide(joint.support, directions)
   const clear = joint.support === 'fixed' ? JOINT_RADIUS + 18 : JOINT_RADIUS + 42
 
   words.forEach((line, row) => {

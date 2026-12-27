@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+  import { ZOOMED_OUT } from './crowding'
   import DrawingBoard, { type BoardEdits, type Drawing, type Scene } from './DrawingBoard.svelte'
   import { largestMovement, type FrameView } from './frameDiagrams'
   import { drawFrameResult, drawReading } from './frameDiagramDraw'
@@ -12,7 +13,7 @@
   import { drawPending } from './trussDraw'
   import type { Part } from './trussEdits'
   import { FORCE_COLOURS, roundScale } from './trussForces'
-  import { byName, type View } from './trussView'
+  import { isZoomedOut, byName, type View } from './trussView'
 
   interface Props {
     editor: FrameEditor
@@ -150,20 +151,24 @@
         </button>
       {/each}
     </div>
-    {#if show !== 'loads' && !status}
+    {const isZoomed = $derived(isZoomedOut(shown.project, view.scale))}
+    {#if (show !== 'loads' && !status) || isZoomed}
       <div class="legend">
-        {#if combination}<span><strong>{combination}</strong></span>{/if}
-        {#if show === 'axial'}
-          <span><i style:background={FORCE_COLOURS.tension}></i>T: tension (+)</span>
-          <span><i style:background={FORCE_COLOURS.compression}></i>C: compression (−)</span>
-          <span>in kN</span>
-        {:else if show === 'shear'}
-          <span>Shear in kN. Positive is drawn above a member, or to the left of an upright one</span>
-        {:else if show === 'moment'}
-          <span>Moment in kN·m, drawn on the tension side</span>
-        {:else}
-          <span>Deflected shape, exaggerated ×{factorFor(view)}</span>
+        {#if show !== 'loads' && !status}
+          {#if combination}<span><strong>{combination}</strong></span>{/if}
+          {#if show === 'axial'}
+            <span><i style:background={FORCE_COLOURS.tension}></i>T: tension (+)</span>
+            <span><i style:background={FORCE_COLOURS.compression}></i>C: compression (−)</span>
+            <span>in kN</span>
+          {:else if show === 'shear'}
+            <span>Shear in kN. Positive is drawn above a member, or to the left of an upright one</span>
+          {:else if show === 'moment'}
+            <span>Moment in kN·m, drawn on the tension side</span>
+          {:else}
+            <span>Deflected shape, exaggerated ×{factorFor(view)}</span>
+          {/if}
         {/if}
+        {#if isZoomed}<span>{ZOOMED_OUT}</span>{/if}
       </div>
     {/if}
   {/snippet}

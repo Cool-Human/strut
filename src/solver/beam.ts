@@ -125,19 +125,28 @@ export function prepareBeam(beam: Beam): Problem | Job<Result> {
   const model = toModel(beam)
   const { nodes, members } = model
   const EI = members[0]!.EI
-  const loads = members.flatMap((member, m) =>
-    member.loads.map((load) => {
-      if (load.type === 'udl') return [m, UNIFORM, load.start, load.end, 0, -load.w, 0]
-      if (load.type === 'point') return [m, POINT, load.x, 0, 0, -load.P, 0]
-      return [m, MOMENT, load.x, 0, 0, 0, load.M]
-    }),
-  )
-  const input = pack(
-    // A beam has no sideways movement, so every node is held in it.
-    nodes.map(({ x, restraints }) => [x, 0, held(true, restraints.uy, restraints.rz), 0, 0, 0]),
-    members.map(({ i, j }) => [i, j, 1, EI, 0, 0]),
-    loads,
-  )
+  const loads: number[] = []
+  members.forEach((member, m) => {
+    for (const load of member.loads) {
+      if (load.type === 'udl') loads.push(m, UNIFORM, load.start, load.end, 0, -load.w, 0)
+      else if (load.type === 'point') loads.push(m, POINT, load.x, 0, 0, -load.P, 0)
+      else loads.push(m, MOMENT, load.x, 0, 0, 0, load.M)
+    }
+  })
+  const { input, nodesAt, membersAt } = pack(nodes.length, members.length, loads)
+  // A beam has no sideways movement, so every node is held in it.
+  nodes.forEach(({ x, restraints }, n) => {
+    const at = nodesAt + 6 * n
+    input[at] = x
+    input[at + 2] = held(true, restraints.uy, restraints.rz)
+  })
+  members.forEach(({ i, j }, n) => {
+    const at = membersAt + 6 * n
+    input[at] = i
+    input[at + 1] = j
+    input[at + 2] = 1
+    input[at + 3] = EI
+  })
 
   const finish = (output: Float64Array): Result => {
     const solved = readOutput(output, nodes.length, members.length)

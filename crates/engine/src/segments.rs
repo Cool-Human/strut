@@ -17,6 +17,29 @@ pub fn build(member: &Member, ends: &[f64; 6], moved: &[Dd], out: &mut Vec<f64>)
     xs.sort_by(f64::total_cmp);
     xs.dedup();
 
+    // The loads in order along the member, so that no stretch looks through them
+    // all. Sorting keeps loads at one place in the order they were given.
+    let mut steps = Vec::new();
+    let mut starts = Vec::new();
+    let mut stops = Vec::new();
+    for &load in &member.loads {
+        match load {
+            Load::Point { a, .. } | Load::Moment { a, .. } => steps.push((a, load)),
+            Load::Uniform {
+                a,
+                b,
+                along,
+                across,
+            } => {
+                starts.push((a, along, across));
+                stops.push((b, along, across));
+            }
+        }
+    }
+    steps.sort_by(|p, q| p.0.total_cmp(&q.0));
+    starts.sort_by(|p, q| p.0.total_cmp(&q.0));
+    stops.sort_by(|p, q| p.0.total_cmp(&q.0));
+
     // Movement along and to the left of the member at each end.
     let [u1, v1, _, u2, v2, _] = member.dofs().map(|dof| moved[dof]);
     let along = |u: Dd, v: Dd| (member.cos * u + member.sin * v).hi;
@@ -27,30 +50,39 @@ pub fn build(member: &Member, ends: &[f64; 6], moved: &[Dd], out: &mut Vec<f64>)
         let mut v = ends[1];
         let mut m = -ends[2];
         let (mut slope, mut y, mut u) = (slope_start, across(u1, v1), along(u1, v1));
+        let (mut step, mut start, mut stop) = (0, 0, 0);
+        // The uniform loads on the stretch, summed. Held in double length, so
+        // taking a load off again leaves no rounding behind.
+        let (mut sum_along, mut sum_across) = (Dd::default(), Dd::default());
         for pair in xs.windows(2) {
             let (x0, x1) = (pair[0], pair[1]);
-            // w is positive towards the right-hand side, p towards the end.
-            let (mut w, mut p) = (0.0, 0.0);
-            for &load in &member.loads {
-                match load {
+            while step < steps.len() && steps[step].0 <= x0 {
+                match steps[step].1 {
                     Load::Point { a, along, across } if a == x0 => {
                         n -= along;
                         v += across;
                     }
                     // An anticlockwise moment reduces sagging to its right.
                     Load::Moment { a, moment } if a == x0 => m -= moment,
-                    Load::Uniform {
-                        a,
-                        b,
-                        along,
-                        across,
-                    } if a <= x0 && b >= x1 => {
-                        w -= across;
-                        p += along;
-                    }
                     _ => {}
                 }
+                step += 1;
             }
+            while start < starts.len() && starts[start].0 <= x0 {
+                sum_along = sum_along + Dd::from(starts[start].1);
+                sum_across = sum_across + Dd::from(starts[start].2);
+                start += 1;
+            }
+            while stop < stops.len() && stops[stop].0 <= x0 {
+                sum_along = sum_along - Dd::from(stops[stop].1);
+                sum_across = sum_across - Dd::from(stops[stop].2);
+                stop += 1;
+            }
+            if start == stop {
+                (sum_along, sum_across) = (Dd::default(), Dd::default());
+            }
+            // w is positive towards the right-hand side, p towards the end.
+            let (w, p) = ((-sum_across).hi, sum_along.hi);
             out.extend([x0, x1, v, m, slope, y, w, n, p, u]);
             let s = x1 - x0;
             u += (n * s - p * s * s / 2.0) / member.ea;
