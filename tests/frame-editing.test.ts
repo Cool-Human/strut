@@ -239,7 +239,8 @@ describe('loads', () => {
 })
 
 describe('frame editor', () => {
-  const portal = FRAME_EXAMPLES[0]!.project
+  const example = FRAME_EXAMPLES[0]!.project
+  const portal: Frame = { ...example, cases: example.cases.slice(0, 1), combinations: [] }
   const twoCases: Frame = {
     ...portal,
     cases: [...portal.cases, { name: 'Wind', loads: [atJoint('B', 12, 0)] }],

@@ -71,6 +71,9 @@ function readLoad(data: unknown): Load | null {
   }
 }
 
+/** A joint's name, such as A or B2. */
+export const isName = (value: unknown): value is string => typeof value === 'string' && /^[A-Z]\d*$/.test(value)
+
 export function numbers<K extends string>(data: Record<string, unknown>, keys: K[]): Record<K, number> | null {
   const found = {} as Record<K, number>
   for (const key of keys) {

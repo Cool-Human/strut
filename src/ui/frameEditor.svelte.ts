@@ -52,6 +52,12 @@ export class FrameEditor extends ProjectEditor<Frame, FrameResult, Part> {
     this.#choice = FIRST_CASE
   }
 
+  /** A frame from a file opens on its first combination, if it has one. */
+  open(frame: Frame) {
+    this.load(frame)
+    if (frame.combinations.length) this.choice = { kind: 'combination', index: 0 }
+  }
+
   /** Takes down the chosen name before the lists change. */
   #noteChoice() {
     this.choice = this.choice

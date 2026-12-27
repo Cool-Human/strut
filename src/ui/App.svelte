@@ -1,6 +1,7 @@
 <script lang="ts">
   import { warnBeforeClosing } from '../io/closing'
   import { openTextFile, saveTextFile } from '../io/files'
+  import { frameToFile } from '../io/frameFile'
   import { FILE_EXTENSION, toFile } from '../io/project'
   import { openProject, trussToFile } from '../io/trussFile'
   import type { Beam, Frame, Truss } from '../solver'
@@ -64,7 +65,8 @@
       choose(opened.kind)
       fileNames[opened.kind] = file.name
       if (opened.kind === 'beam') beams.load(opened.beam)
-      else trusses.load(opened.truss)
+      else if (opened.kind === 'truss') trusses.load(opened.truss)
+      else frames.open(opened.frame)
     } catch {
       problem = 'That file could not be read.'
     }
@@ -72,19 +74,19 @@
 
   async function save() {
     problem = ''
-    // Frame files come later.
-    if (mode === 'frame') return
     // The person may switch or keep editing while the save window is open.
     const kind = mode
     const { beam } = beams
     const { truss } = trusses
+    const { frame } = frames
     try {
-      const contents = kind === 'beam' ? toFile(beam) : trussToFile(truss)
+      const contents = kind === 'beam' ? toFile(beam) : kind === 'truss' ? trussToFile(truss) : frameToFile(frame)
       const name = await saveTextFile({ name: fileNames[kind], contents })
       if (name === null) return
       fileNames[kind] = name
       if (kind === 'beam') beams.markSafe(beam)
-      else trusses.markSafe(truss)
+      else if (kind === 'truss') trusses.markSafe(truss)
+      else frames.markSafe(frame)
     } catch {
       problem = 'The file could not be saved. Try another folder.'
     }
@@ -148,7 +150,7 @@
     <button onclick={() => startFrame(emptyFrame())}>New frame</button>
   {/if}
   <button onclick={open}>Open</button>
-  <button onclick={save} disabled={mode === 'frame'}>Save</button>
+  <button onclick={save}>Save</button>
   <span class="gap"></span>
   <button onclick={() => editor.undo()} disabled={!editor.canUndo}>Undo</button>
   <button onclick={() => editor.redo()} disabled={!editor.canRedo}>Redo</button>
