@@ -90,8 +90,12 @@
     justify-content: space-between;
     gap: 8px;
   }
+  /* Wide enough to read a combination's name. */
+  .chosen :global(input[type='text']) {
+    width: 200px;
+  }
   select {
-    width: 142px;
+    width: 210px;
     padding: 6px 5px;
     border: 1px solid var(--line);
     border-radius: 8px;

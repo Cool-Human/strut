@@ -11,7 +11,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test:browser": "node tests/browser/app.mjs && node tests/browser/truss.mjs",
+    "test:browser": "node tests/browser/app.mjs && node tests/browser/truss.mjs && node tests/browser/frame.mjs",
     "tauri": "tauri"
   },
   "devDependencies": {

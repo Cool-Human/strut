@@ -158,7 +158,10 @@ function drawValueLabels(
       const size = Math.abs(value) * scale
       const tip = { x: base.x + out.x * size, y: base.y + out.y * size }
       // A peak or middle value may step either way, an end only inwards.
-      const tries: [number, number][] = lean ? [[lean, 0], [lean, 14], [lean, 30]] : [[0, 0], [1, 0], [-1, 0]]
+      // Far enough for a middle value to clear the one on a facing member.
+      const tries: [number, number][] = lean
+        ? [[lean, 0], [lean, 14], [lean, 30]]
+        : [[0, 0], [1, 0], [-1, 0], [1, 14], [-1, 14]]
       return [{
         words: valueText(kind, value),
         colour: colourOf(kind, value),
@@ -219,6 +222,15 @@ function drawMovedLabels(
   used: LabelBox[],
 ) {
   const { sideways, vertical } = findFramePeaks(solution)
+  // Points along the members, before and after moving, for labels to keep off.
+  const drawn = solution.members.flatMap((member) =>
+    Array.from({ length: 41 }, (_, n) => (member.length * n) / 40).flatMap((x) => [
+      onScreen(member, view, at).point(x),
+      movedTo(member, view, at, x, factor),
+    ]),
+  )
+  const isClear = ({ x, y, halfWidth, halfHeight }: LabelBox) =>
+    drawn.every((p) => Math.abs(p.x - x) > halfWidth || Math.abs(p.y - y) > halfHeight - 1)
   const labels = [
     { peak: sideways, ways: ['right', 'left'], out: (value: number): Vector => ({ x: Math.sign(value), y: 0 }) },
     { peak: vertical, ways: ['up', 'down'], out: (value: number): Vector => ({ x: 0, y: -Math.sign(value) }) },
@@ -238,11 +250,14 @@ function drawMovedLabels(
       words: `${format(Math.abs(peak.value * 1000))} mm ${ways[peak.value > 0 ? 0 : 1]}`,
       colour: DIAGRAM_COLOURS.deflection,
       size: Math.abs(peak.value),
-      spots: (width) =>
-        [0, 18].flatMap((further) => {
+      spots: (width) => {
+        const all = [0, 18].flatMap((further) => {
           const from = { x: clear.x + way.x * further, y: clear.y + way.y * further }
           return [0, 1, -1].flatMap((side) => [0, 16, 32].map((extra) => labelBox(from, way, aside, side, width, extra)))
-        }),
+        })
+        // A spot on a line is still better than no label.
+        return [...all.filter(isClear), ...all]
+      },
     }]
   })
   writeLabels(ctx, view, labels, used)
