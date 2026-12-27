@@ -4,9 +4,10 @@
 A lightweight, open-source, offline structural analysis app. Audience, in order:
 1. Civil students solving coursework
 2. Students from other fields who want to build and play
-3. Later, a lightweight analysis and design tool
+3. Practising structural engineers, for simple frames such as pipe racks
+4. Later, a lightweight analysis and design tool
 
-The current scope is in `SPEC-2A.md` (trusses). `SPEC.md` covers version 1 (beams), which must keep working as it does. Do not build beyond them without asking.
+The current scope is in `SPEC-FRAMES.md` (2D frames). `SPEC.md` (beams) and `SPEC-2A.md` (trusses) are built and must keep working as they do. Do not build beyond these without asking.
 
 ## Stack
 - Tauri (desktop), TypeScript, Vite, Svelte, HTML canvas
@@ -21,7 +22,7 @@ The current scope is in `SPEC-2A.md` (trusses). `SPEC.md` covers version 1 (beam
 - `tests/`: solver verification
 
 ## Units
-kN, m, kN·m, kN/m. E in GPa and I in m⁴ at input; convert to kN·m² inside the solver. Show deflection in mm.
+kN, m, kN·m, kN/m. E in GPa and I in m⁴ at input; convert to kN·m² inside the solver. Show deflection in mm. Frames take A in m².
 
 ## Sign conventions
 - Global axes: x to the right, y upward, rotation anticlockwise positive
@@ -30,7 +31,8 @@ kN, m, kN·m, kN/m. E in GPa and I in m⁴ at input; convert to kN·m² inside t
 - Shear: positive when the resultant of forces left of the section acts upward
 - Bending moment: sagging positive
 - **BMD is drawn on the tension side**, so sagging plots below the beam
-- Trusses: member tension positive; horizontal loads and reactions positive to the right
+- Trusses and frames: member tension positive; horizontal loads and reactions positive to the right
+- Frames: each member is read from its left end, or the bottom if vertical; moment is positive with tension on the underside, or the right side if vertical
 
 ## Engineering rules
 - Direct stiffness method, Euler-Bernoulli, linear elastic, prismatic members
