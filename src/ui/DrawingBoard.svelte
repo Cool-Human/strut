@@ -25,7 +25,6 @@
     /** A member being drawn, from a joint to the pointer. */
     pending: { from: string; to: Point } | null
     pointer: Point | null
-    /** Whether a joint is being dragged. */
     dragging: boolean
   }
 </script>
@@ -208,10 +207,9 @@
   .stage {
     position: relative;
     /* Fills the window, less the header, examples, buttons and footer. */
-    height: max(600px, calc(100vh - 204px));
+    height: max(600px, calc(100vh - 188px));
     background: var(--paper);
-    border: 1px solid var(--line);
-    border-radius: 12px;
+    border: 1px solid var(--strong);
     overflow: hidden;
   }
   canvas {
@@ -225,23 +223,22 @@
   .hint,
   .status {
     position: absolute;
-    left: 50%;
     width: max-content;
-    max-width: calc(100% - 24px);
-    transform: translateX(-50%);
+    max-width: calc(100% - 16px);
     pointer-events: none;
-    text-align: center;
   }
   .hint {
-    top: 10px;
+    top: 8px;
+    left: 8px;
     margin: 0;
-    padding: 3px 12px;
-    border-radius: 99px;
-    background: #ffffffe0;
+    padding: 2px 6px 2px 0;
+    background: var(--paper);
     color: var(--soft);
   }
   .status {
     bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
   }
   .stage :global(.legend) {
     position: absolute;
@@ -251,10 +248,8 @@
     flex-wrap: wrap;
     gap: 2px 16px;
     max-width: calc(100% - 56px);
-    padding: 5px 12px;
-    border: 1px solid var(--line);
-    border-radius: 9px;
-    background: #fffffff0;
+    padding: 3px 8px;
+    background: var(--paper);
     font-size: 13px;
     pointer-events: none;
   }
@@ -278,11 +273,11 @@
   }
   .stage :global(.legend input) {
     margin: 0;
+    accent-color: var(--accent);
   }
   .stage :global(.legend i) {
     width: 18px;
     height: 5px;
-    border-radius: 2px;
   }
   .stage :global(.legend .thin) {
     height: 2.5px;
@@ -290,9 +285,9 @@
   .status p {
     max-width: 560px;
     margin: 0;
-    padding: 10px 16px;
-    border: 1px solid #ecdcae;
-    border-radius: 12px;
-    background: #fff7e0;
+    padding: 8px 14px;
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--warn);
+    background: var(--paper);
   }
 </style>

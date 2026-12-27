@@ -40,12 +40,12 @@
   }
   input {
     width: 142px;
+    min-height: var(--target);
     flex: none;
-    padding: 6px 9px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
+    padding: 4px 8px;
+    border: 1px solid var(--strong);
+    border-radius: 0;
     background: var(--paper);
-    font: inherit;
   }
   input:focus {
     outline: 2px solid var(--accent);

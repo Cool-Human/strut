@@ -128,7 +128,6 @@ impl Model {
         turning
     }
 
-    /// The degrees of freedom to solve for.
     pub fn free(&self) -> Vec<usize> {
         let turning = self.turning();
         (0..3 * self.nodes.len())

@@ -144,7 +144,7 @@
   label="The frame with its supports and loads. Joints and members can also be edited in the list."
 >
   {#snippet legend(view: View)}
-    <div class="show" role="group" aria-label="Show">
+    <div class="show strip" role="group" aria-label="Show">
       {#each VIEWS as [name, label] (name)}
         <button aria-pressed={show === name} disabled={name !== 'loads' && !solution} onclick={() => onshow(name)}>
           {label}
@@ -177,30 +177,21 @@
 <style>
   .show {
     position: absolute;
-    top: 44px;
-    left: 10px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    max-width: calc(100% - 20px);
+    top: 40px;
+    left: 8px;
+    max-width: calc(100% - 16px);
   }
   button {
     padding: 3px 10px;
     font-size: 13px;
   }
-  button[aria-pressed='true'] {
-    border-color: var(--accent);
-    background: #e6eefc;
-    color: #1d4fc4;
-    font-weight: 600;
-  }
   /* On a phone the hint above wraps to as many as three lines. */
   @media (max-width: 600px) {
     .show {
-      top: 76px;
+      top: 68px;
     }
     button {
-      padding: 3px 6px;
+      padding: 3px 7px;
     }
   }
 </style>

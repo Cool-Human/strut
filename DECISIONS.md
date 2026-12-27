@@ -227,3 +227,12 @@ Where the spec left room, the simplest reasonable option was chosen.
 
 - **`VERIFICATION.md` is written by a script, and a test compares it with the app**, so its
   numbers cannot go out of date. Hand values are worked out separately from the app.
+
+# Appearance
+
+- **The interface is laid out like a calculation sheet**: white, ruled, square corners, one
+  accent colour, figures right aligned.
+- **Shear and moment are filled with ordinates**, the lines used when diagrams are drawn by
+  hand, instead of a tint. Very dense drawings keep the tint, which is quicker to draw.
+- **Axial diagrams keep red for compression and blue for tension**, as in trusses.
+- **`docs/screenshots/before/` holds the old look** for comparison. It can be deleted.

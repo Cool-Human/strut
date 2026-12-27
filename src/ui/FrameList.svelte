@@ -274,25 +274,27 @@
   }
   .hint {
     margin: 0;
+    padding: 4px 0;
     color: var(--soft);
   }
+  /* Ruled rows, like a table. The bar at the left marks the open one. */
   .item {
-    margin-bottom: 4px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    overflow: hidden;
+    border-bottom: 1px solid var(--line);
+    border-left: 3px solid transparent;
   }
   .item.open {
-    border-color: var(--accent);
+    border-left-color: var(--accent);
   }
   .row {
     display: flex;
+    align-items: center;
     justify-content: space-between;
     gap: 8px;
     width: 100%;
-    padding: 6px 10px;
+    padding: 4px 4px 4px 3px;
     border: 0;
     border-radius: 0;
+    background: var(--paper);
     text-align: left;
   }
   .row span {
@@ -302,7 +304,8 @@
   .fields {
     display: grid;
     gap: 8px;
-    padding: 4px 10px 10px;
+    padding: 8px 4px 8px 3px;
+    background: var(--control);
   }
   .choice {
     display: flex;
@@ -311,19 +314,16 @@
   }
   select {
     width: 142px;
-    padding: 6px 5px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--paper);
-    font: inherit;
   }
   .check {
     display: flex;
     align-items: center;
     gap: 6px;
+    min-height: var(--target);
   }
   .check input {
     margin: 0;
+    accent-color: var(--accent);
   }
   .point {
     display: grid;
@@ -333,6 +333,6 @@
   }
   .delete {
     justify-self: end;
-    color: #b42318;
+    color: var(--danger);
   }
 </style>

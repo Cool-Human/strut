@@ -100,6 +100,7 @@ describe('writeLabels', () => {
     const words: string[] = []
     const ctx = {
       measureText: () => ({ width: 30 }),
+      fillRect: () => {},
       strokeText: () => {},
       fillText: (text: string) => words.push(text),
     } as unknown as CanvasRenderingContext2D

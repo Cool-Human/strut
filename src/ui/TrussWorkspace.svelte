@@ -44,7 +44,7 @@
 
 <Workspace examples={TRUSS_EXAMPLES} current={editor.truss} {onpick} {problem} {ondismiss} working={solved ? working : null}>
   {#snippet tools()}
-    <div class="tools" role="group" aria-label="Drawing tools">
+    <div class="strip" role="group" aria-label="Drawing tools">
       {#each TOOLS as [name, label] (name)}
         <button aria-pressed={tool === name} onclick={() => (tool = name)}>{label}</button>
       {/each}
@@ -85,17 +85,3 @@
     <HowPanel method={how.method === 'joints' ? 'the method of joints' : 'the stiffness method'} steps={how.steps} />
   {/if}
 {/snippet}
-
-<style>
-  .tools {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  button[aria-pressed='true'] {
-    border-color: var(--accent);
-    background: #e6eefc;
-    color: #1d4fc4;
-    font-weight: 600;
-  }
-</style>

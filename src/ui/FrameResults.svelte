@@ -72,16 +72,24 @@
     grid-column: 1 / -1;
   }
   p {
-    margin: 0 0 6px;
+    margin: 0;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--line);
     overflow-wrap: anywhere;
   }
+  /* A ruled table: names on the left, figures on the right. */
   dl {
     display: grid;
     grid-template-columns: 1fr auto;
-    gap: 5px 12px;
     margin: 0;
   }
+  dt,
+  dd {
+    padding: 4px 0;
+    border-bottom: 1px solid var(--line);
+  }
   dt {
+    padding-right: 12px;
     color: var(--soft);
   }
   dd {
@@ -91,6 +99,7 @@
   }
   small {
     color: var(--soft);
+    font-size: 13px;
     font-weight: 400;
   }
 </style>

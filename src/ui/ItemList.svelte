@@ -151,34 +151,38 @@
   }
   .hint {
     margin: 0;
+    padding: 4px 0;
     color: var(--soft);
   }
+  /* Ruled rows, like a table. The bar at the left marks the open one. */
   .item {
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    margin-bottom: 6px;
-    overflow: hidden;
+    border-bottom: 1px solid var(--line);
+    border-left: 3px solid transparent;
   }
   .item.open {
-    border-color: var(--accent);
+    border-left-color: var(--accent);
   }
   .row {
     display: flex;
+    align-items: center;
     justify-content: space-between;
     gap: 8px;
     width: 100%;
-    padding: 8px 10px;
+    padding: 4px 4px 4px 3px;
     border: 0;
     border-radius: 0;
+    background: var(--paper);
     text-align: left;
   }
   .row span {
     color: var(--soft);
+    text-align: right;
   }
   .fields {
     display: grid;
     gap: 8px;
-    padding: 4px 10px 10px;
+    padding: 8px 4px 8px 3px;
+    background: var(--control);
   }
   .type {
     display: flex;
@@ -187,14 +191,9 @@
   }
   select {
     width: 142px;
-    padding: 6px 5px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--paper);
-    font: inherit;
   }
   .delete {
     justify-self: end;
-    color: #b42318;
+    color: var(--danger);
   }
 </style>
