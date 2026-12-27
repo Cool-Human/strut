@@ -12,7 +12,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test:browser": "node tests/browser/app.mjs && node tests/browser/truss.mjs && node tests/browser/frame.mjs",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "bench": "node --import ./bench/ts.mjs bench/solve.ts"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
