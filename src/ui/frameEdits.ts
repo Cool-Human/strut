@@ -217,6 +217,32 @@ function withJointLoad(loads: FrameLoad[], load: JointLoad): FrameLoad[] {
   return replace(loads, (old) => old.type === 'joint' && old.joint === load.joint, isEmpty ? null : load)
 }
 
+/**
+ * Adds up loads on the same joint, member or point. In a combination each case
+ * brings its own, and drawn one over another only the last could be read.
+ */
+export function totalLoads(loads: FrameLoad[]): FrameLoad[] {
+  const isSame = (a: FrameLoad, b: FrameLoad) => {
+    if (a.type === 'joint') return b.type === 'joint' && a.joint === b.joint
+    if (b.type === 'joint' || a.from !== b.from || a.to !== b.to) return false
+    if (a.type === 'uniform' || b.type === 'uniform') return a.type === b.type
+    return Math.abs(a.at - b.at) < 1e-6
+  }
+  const totals: FrameLoad[] = []
+  for (const load of loads) {
+    const at = totals.findIndex((other) => isSame(other, load))
+    if (at < 0) {
+      totals.push(load)
+      continue
+    }
+    const old = totals[at]!
+    const sum = { ...old, right: old.right + load.right, down: old.down + load.down }
+    totals[at] =
+      sum.type === 'joint' && load.type === 'joint' ? { ...sum, moment: sum.moment + load.moment } : sum
+  }
+  return totals
+}
+
 export const jointLoad = (loads: FrameLoad[], name: string): JointLoad | undefined =>
   loads.find((load): load is JointLoad => load.type === 'joint' && load.joint === name)
 

@@ -13,6 +13,7 @@
     setMember,
     setSupport,
     setUniform,
+    totalLoads,
     uniformLoad,
     type PointLoad,
   } from './frameEdits'
@@ -28,7 +29,7 @@
   const caseIndex = $derived(editor.caseIndex)
   const loads = $derived(caseIndex === null ? [] : frame.cases[caseIndex]!.loads)
   /** What rows describe: the factored loads while a combination is on screen. */
-  const shown = $derived(editor.result.ok ? editor.result.loads : loads)
+  const shown = $derived(editor.result.ok ? totalLoads(editor.result.loads) : loads)
   const SUPPORT_NAMES: Record<FrameSupport, string> = { pin: 'Pin', roller: 'Roller', fixed: 'Fixed' }
 
   const isJoint = (name: string) => selected?.kind === 'joint' && selected.name === name

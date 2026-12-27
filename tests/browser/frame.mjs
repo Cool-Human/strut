@@ -307,6 +307,9 @@ try {
     // 4 at y = 4. Moments about A: V_B × 5 = 75 × 1 + 75 × 4 + 10 × 8 + 4 × 4,
     // so V_B = 94.2 and V_A = 150 − 94.2 = 55.8.
     await has(results, 'Reaction at A (pin) 55.8 kN up', 'Reaction at B (pin) 94.2 kN up')
+    // Loads from different cases on one joint are shown added up: 30 + 45 = 75.
+    await has(joints, 'E (1, 8), 10 kN →, 75 kN ↓')
+    includes(await drawnBy(() => view('Loads').click()), '75 kN', '10 kN', '4 kN')
     await view('Axial').click()
     await shot('21-frame-trestle-axial')
   })

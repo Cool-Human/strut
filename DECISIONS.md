@@ -154,7 +154,8 @@ Where the spec left room, the simplest reasonable option was chosen.
   switches to Loads.
 - **Trusses and frames share one drawing canvas**, so both draw and drag in the same way.
 - **The loads being edited belong to the case on screen.** While a combination is on
-  screen, its factored loads are shown and cannot be edited.
+  screen, its factored loads are shown and cannot be edited. Loads from different cases
+  on the same joint or member are shown as one total.
 
 ## Results
 - **Largest movements are found anywhere along the members, not only at joints.** The

@@ -7,7 +7,7 @@
   import { largestMovement, type FrameView } from './frameDiagrams'
   import { drawFrameResult } from './frameDiagramDraw'
   import { drawFrame, HEADROOM } from './frameDraw'
-  import { addJoint, addJointLoad, addMember, addUniform, moveJoint, nextGroup, toggleSupport } from './frameEdits'
+  import { addJoint, addJointLoad, addMember, addUniform, moveJoint, nextGroup, toggleSupport, totalLoads } from './frameEdits'
   import type { FrameEditor } from './frameEditor.svelte'
   import type { Part } from './trussEdits'
   import { FORCE_COLOURS, roundScale } from './trussForces'
@@ -105,7 +105,7 @@
     drawFrame(ctx, {
       frame,
       // Without a solution there are only the case's own loads to show.
-      loads: result.ok ? result.loads : caseIndex === null ? [] : frame.cases[caseIndex]!.loads,
+      loads: result.ok ? totalLoads(result.loads) : caseIndex === null ? [] : frame.cases[caseIndex]!.loads,
       result,
       view,
       selected: editor.selected,

@@ -30,6 +30,7 @@ import {
   setSupport,
   setUniform,
   toggleSupport,
+  totalLoads,
 } from '../src/ui/frameEdits'
 import { FrameEditor } from '../src/ui/frameEditor.svelte'
 import { FRAME_EXAMPLES } from '../src/ui/frameExamples'
@@ -418,5 +419,31 @@ describe('the choice on screen', () => {
     editor.choice = { kind: 'combination', index: 1 }
     editor.change(removeCombination(editor.frame, 0))
     expect(chosenName(editor)).toBe('Combination 2')
+  })
+})
+
+describe('loads shown for a combination', () => {
+  it('adds up what the cases put in the same place', () => {
+    // Joint: 30 + 45 = 75 down, 10 right, moment 2 − 5 = −3. Uniform: 3 + 12 = 15.
+    // Points 2 m along add to 4 + 6 = 10; the one at 3 m stays apart.
+    expect(
+      totalLoads([
+        atJoint('E', 0, 30, 2),
+        uniform('A', 'B', 0, 3),
+        point('A', 'B', 2, 0, 4),
+        atJoint('E', 0, 45, -5),
+        uniform('A', 'B', 1, 12),
+        point('A', 'B', 2, 0, 6),
+        point('A', 'B', 3, 0, 6),
+        atJoint('E', 10, 0),
+        atJoint('F', 1, 0),
+      ]),
+    ).toEqual([
+      atJoint('E', 10, 75, -3),
+      uniform('A', 'B', 1, 15),
+      point('A', 'B', 2, 0, 10),
+      point('A', 'B', 3, 0, 6),
+      atJoint('F', 1, 0),
+    ])
   })
 })
