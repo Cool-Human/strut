@@ -14,6 +14,7 @@ export type * from './trussTypes'
 export type * from './frameTypes'
 export { explainTruss } from './trussWorking'
 export type { TrussWorking } from './trussWorking'
+export { explainFrame } from './frameWorking'
 export type { Working } from './working'
 export type { WorkingBlock, WorkingStep } from './writing'
 

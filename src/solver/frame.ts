@@ -16,7 +16,7 @@ import { solveLinear } from './linear'
 import type { Problem } from './types'
 
 /** A member as read, with what is needed to solve it. */
-interface Bar {
+export interface Bar {
   start: string
   end: string
   length: number
@@ -152,7 +152,7 @@ function checkGroups(members: FrameBar[], groups: MemberGroup[]): string | null 
   return stray ? `Member ${stray.from}${stray.to} has no group. Choose one.` : null
 }
 
-function readBar(member: FrameBar, joints: FrameJoint[], indexOf: Map<string, number>, groups: MemberGroup[]): Bar {
+export function readBar(member: FrameBar, joints: FrameJoint[], indexOf: Map<string, number>, groups: MemberGroup[]): Bar {
   const from = joints[indexOf.get(member.from)!]!
   const to = joints[indexOf.get(member.to)!]!
   // Read from the left end, or from the bottom if vertical.
@@ -177,7 +177,7 @@ function readBar(member: FrameBar, joints: FrameJoint[], indexOf: Map<string, nu
 }
 
 /** Puts each load on its member, along and across it, or says what is wrong. */
-function applyLoads(loads: FrameLoad[], bars: Bar[], indexOf: Map<string, number>): string | null {
+export function applyLoads(loads: FrameLoad[], bars: Bar[], indexOf: Map<string, number>): string | null {
   for (const load of loads) {
     const sizes = load.type === 'joint' ? [load.right, load.down, load.moment] : [load.right, load.down]
     const bar =
@@ -225,7 +225,7 @@ function findStrayMoment(loads: FrameLoad[], joints: FrameJoint[], members: Fram
 }
 
 /** Local order [u1, v1, t1, u2, v2, t2]. Closed forms keep released terms exactly zero. */
-function localStiffness({ length: L, EA, EI, releaseStart, releaseEnd }: Bar): number[][] {
+export function localStiffness({ length: L, EA, EI, releaseStart, releaseEnd }: Bar): number[][] {
   const k = Array.from({ length: 6 }, () => new Array<number>(6).fill(0))
   const set = (indices: number[], values: number[][]) =>
     indices.forEach((row, r) => indices.forEach((col, c) => (k[row]![col] = values[r]![c]!)))
@@ -252,7 +252,7 @@ function localStiffness({ length: L, EA, EI, releaseStart, releaseEnd }: Bar): n
 }
 
 /** Forces the ends exert on the member to hold them still, in local order. */
-function fixedForces({ length: L, loads, releaseStart, releaseEnd }: Bar): number[] {
+export function fixedForces({ length: L, loads, releaseStart, releaseEnd }: Bar): number[] {
   let [Ni, Vi, Mi, Nj, Vj, Mj] = [0, 0, 0, 0, 0, 0]
   // fixedEndForces takes loads positive to the right-hand side, hence the signs.
   const add = (ends: number[]) => {
@@ -291,7 +291,7 @@ function fixedForces({ length: L, loads, releaseStart, releaseEnd }: Bar): numbe
 }
 
 /** Turns [right, up, turn] at both ends into [along, across, turn]. */
-function rotation(cos: number, sin: number): number[][] {
+export function rotation(cos: number, sin: number): number[][] {
   return [
     [cos, sin, 0, 0, 0, 0],
     [-sin, cos, 0, 0, 0, 0],
@@ -302,7 +302,7 @@ function rotation(cos: number, sin: number): number[][] {
   ]
 }
 
-const times = (A: number[][], x: number[]) => A.map((row) => row.reduce((sum, a, c) => sum + a * x[c]!, 0))
+export const times = (A: number[][], x: number[]) => A.map((row) => row.reduce((sum, a, c) => sum + a * x[c]!, 0))
 const transpose = (A: number[][]) => A[0]!.map((_, c) => A.map((row) => row[c]!))
 const multiply = (A: number[][], B: number[][]) => A.map((row) => times(transpose(B), row))
 

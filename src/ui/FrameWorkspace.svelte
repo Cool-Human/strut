@@ -1,11 +1,12 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import type { Frame } from '../solver'
+  import { explainFrame, type Frame } from '../solver'
   import FrameCanvas, { type Tool } from './FrameCanvas.svelte'
   import type { FrameEditor } from './frameEditor.svelte'
   import { FRAME_EXAMPLES } from './frameExamples'
   import FrameList from './FrameList.svelte'
   import GroupList from './GroupList.svelte'
+  import HowPanel from './HowPanel.svelte'
   import LoadChoice from './LoadChoice.svelte'
   import Workspace from './Workspace.svelte'
 
@@ -28,6 +29,9 @@
   ]
   let tool = $state<Tool>('move')
 
+  // Only worked out while the panel is open.
+  const steps = $derived(editor.result.ok ? explainFrame(editor.frame, editor.choice, editor.result) : [])
+
   // A blank frame starts ready to draw. A finished one starts ready to move.
   $effect.pre(() => {
     void editor.generation
@@ -35,7 +39,7 @@
   })
 </script>
 
-<Workspace examples={FRAME_EXAMPLES} current={editor.frame} {onpick} {problem} {ondismiss} working={null}>
+<Workspace examples={FRAME_EXAMPLES} current={editor.frame} {onpick} {problem} {ondismiss} working={editor.result.ok ? working : null}>
   {#snippet tools()}
     <div class="tools" role="group" aria-label="Drawing tools">
       {#each TOOLS as [name, label] (name)}
@@ -57,6 +61,8 @@
     </details>
   {/snippet}
 </Workspace>
+
+{#snippet working()}<HowPanel method="the stiffness method" {steps} />{/snippet}
 
 <style>
   .tools {

@@ -3,7 +3,7 @@
 import { format } from './format'
 import { direction } from './layout'
 import type { Bar, Joint, Truss, TrussSolution } from './trussTypes'
-import { after, equation, sum, text, type Term, type WorkingBlock, type WorkingStep } from './writing'
+import { after, equation, ratio, sum, text, type Term, type WorkingBlock, type WorkingStep } from './writing'
 
 export interface TrussWorking {
   method: 'joints' | 'stiffness'
@@ -214,11 +214,7 @@ const checkStep = (joint: Joint): WorkingStep => ({
 })
 
 /** " × 0.832", or nothing when multiplying by one. */
-const times = (factor: number) => (Math.abs(factor - 1) < 1e-9 ? '' : ` × ${slope(factor)}`)
-const slope = (value: number) => {
-  const size = String(Number(Math.abs(value).toFixed(3)))
-  return value < 0 && size !== '0' ? `−${size}` : size
-}
+const times = (factor: number) => (Math.abs(factor - 1) < 1e-9 ? '' : ` × ${ratio(factor)}`)
 
 // --- Stiffness method ---
 
@@ -242,7 +238,7 @@ function stiffnessSteps(truss: Truss, solution: TrussSolution): WorkingStep[] {
           columns: ['L (m)', 'cos', 'sin', 'EA ÷ L (kN/m)'],
           rows: members.map((bar) => ({
             name: barName(bar),
-            cells: [format(bar.length), slope(bar.cos), slope(bar.sin), format(EA / bar.length)],
+            cells: [format(bar.length), ratio(bar.cos), ratio(bar.sin), format(EA / bar.length)],
           })),
         },
       ],
