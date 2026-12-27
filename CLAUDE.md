@@ -49,6 +49,15 @@ kN, m, kN·m, kN/m. E in GPa and I in m⁴ at input; convert to kN·m² inside t
 - Advanced settings stay hidden
 - Show on screen that this is an educational tool, not for certifying construction
 
+## Workflow
+- The main session plans, makes engineering decisions, briefs `builder` and `scribe` (in `.claude/agents/`), and reviews their diffs and tests
+- Only the main session commits and pushes
+
+## Style
+- Plain, direct writing. No emojis, marketing words or filler
+- Short comments that explain why
+- In the UI, no gradients, glow effects or decorative icons
+
 ## Commits
 - Author and committer must both be `Hari Sharan <115358626+Cool-Human@users.noreply.github.com>`. Set this in the repo's local git config, never globally, and keep commit signing off for this repo:
   - `git config --local user.name "Hari Sharan"`
