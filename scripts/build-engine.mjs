@@ -15,7 +15,9 @@ if (library.status !== 0 || !existsSync(library.stdout.trim()) || spawnSync('car
   process.exit(1)
 }
 
-const cargo = spawnSync('cargo', ['build', '--release', '--quiet', '--target', TARGET], { cwd: crate, stdio: 'inherit' })
+// The folder is given, because CARGO_TARGET_DIR may point somewhere else.
+const args = ['build', '--release', '--quiet', '--target', TARGET, '--target-dir', `${crate}target`]
+const cargo = spawnSync('cargo', args, { cwd: crate, stdio: 'inherit' })
 if (cargo.status !== 0) process.exit(1)
 
 const bytes = readFileSync(built)
