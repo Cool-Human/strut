@@ -197,6 +197,8 @@ try {
     await page.mouse.click(...at(0, 0))
     await page.mouse.click(...at(4, 3))
     await has(members, 'AC')
+    // The solver answers from its own thread, so give it a moment.
+    await results.first().waitFor({ timeout: 2000 })
     assert.equal(await results.count(), 1)
   })
 
