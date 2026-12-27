@@ -23,7 +23,7 @@
           {#if block.kind === 'text'}
             <p>{@render rich(block.text)}</p>
           {:else if block.kind === 'equation'}
-            <p class="equation">{@render rich(block.text)}</p>
+            <p class="equation">{#if block.plain}{block.text}{:else}{@render rich(block.text)}{/if}</p>
           {:else}
             <div class="scroll">
               <table>
@@ -86,6 +86,7 @@
   }
   .equation {
     max-width: none;
+    overflow-wrap: anywhere;
     padding: 3px 12px;
     border-left: 3px solid #c9d8f5;
     font: 15px/1.6 Cambria, 'STIX Two Text', Georgia, serif;

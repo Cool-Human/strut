@@ -1,5 +1,5 @@
-import { FAILED, held, pack, readOutput, solveJob, type Job } from './job'
-import { checkLayout, direction, list } from './layout'
+import { allFinite, FAILED, held, pack, readOutput, showsInMm, solveJob, type Job } from './job'
+import { checkLayout, direction, isTooFar, list, TOO_LARGE } from './layout'
 import type { Joint, JointReaction, SolvedBar, Truss, TrussResult } from './trussTypes'
 import type { Problem } from './types'
 
@@ -60,7 +60,7 @@ export function prepareTruss(truss: Truss): Problem | Job<TrussResult> {
         ? [{ joint: name, type: support, right: solved.reactions[3 * n]!, up: solved.reactions[3 * n + 1]! }]
         : [],
     )
-    return {
+    const result: TrussResult = {
       ok: true,
       members,
       reactions,
@@ -74,6 +74,8 @@ export function prepareTruss(truss: Truss): Problem | Job<TrussResult> {
         matrix: solved.matrix,
       },
     }
+    const isShowable = allFinite(result) && result.displacements.every(({ right, up }) => showsInMm(right) && showsInMm(up))
+    return isShowable ? result : FAILED
   }
   return { input, finish }
 }
@@ -81,6 +83,7 @@ export function prepareTruss(truss: Truss): Problem | Job<TrussResult> {
 /** Checks the input makes sense. Returns a plain-words problem, or null. */
 function findInvalid({ E, A, joints, members }: Truss): Problem | null {
   const invalid = (message: string): Problem => ({ ok: false, kind: 'invalid', message })
+  if (joints.some(({ x, y }) => isTooFar(x, y))) return invalid(TOO_LARGE)
   if (!(Number.isFinite(E) && E > 0)) return invalid('E must be greater than zero.')
   if (!(Number.isFinite(A) && A > 0)) return invalid('A must be greater than zero.')
   const message = checkLayout(joints, members, (joint) =>

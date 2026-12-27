@@ -195,8 +195,10 @@ function drawLoad(ctx: Context, loads: Load[], index: number, layout: Layout, co
   } else {
     const bottom = surface - udlLevel(loads, index) * layout.udlSpacing
     const top = bottom - UDL_HEIGHT
-    const from = toPx(load.start)
-    const to = toPx(load.end)
+    // Cut to the canvas: a file can put the ends of a load far beyond the beam.
+    const onCanvas = (x: number) => Math.min(Math.max(toPx(x), 0), layout.width)
+    const from = onCanvas(load.start)
+    const to = onCanvas(load.end)
     ctx.fillStyle = `${colour}14`
     ctx.fillRect(from, top, to - from, bottom - top)
     line(ctx, [[from, top], [to, top]], colour, 2)

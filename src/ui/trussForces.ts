@@ -23,12 +23,15 @@ export const movement = ({ right, up }: { right: number; up: number }) => Math.h
 
 /** A round number that makes the largest movement easy to see. */
 export const exaggeration = (solution: TrussSolution, pixelsPerMetre: number) =>
-  roundScale(Math.max(...solution.displacements.map(movement)), pixelsPerMetre)
+  // Not Math.max(...), which runs out of stack on a very large truss.
+  roundScale(solution.displacements.reduce((most, move) => Math.max(most, movement(move)), 0), pixelsPerMetre)
 
 /** The same for a largest movement given in metres. */
 export function roundScale(largest: number, pixelsPerMetre: number): number {
   if (largest === 0) return 1
   const wanted = 32 / (largest * pixelsPerMetre)
+  // A movement too small to divide by.
+  if (!Number.isFinite(wanted)) return 1
   const power = 10 ** Math.floor(Math.log10(wanted))
   const round = [5, 2, 1].find((n) => n * power <= wanted) ?? 1
   return Math.max(1, round * power)

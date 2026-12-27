@@ -75,7 +75,9 @@ export const setJoint = (truss: Truss, name: string, changes: Partial<Omit<Joint
 
 /** Moves a joint, unless another one is already there. */
 export function moveJoint(truss: Truss, name: string, to: Point): Truss {
-  return jointAt(truss, to) ? truss : setJoint(truss, name, { x: to.x, y: to.y })
+  // A joint deleted or undone mid-drag must not count as a change, which would lose redo.
+  if (!jointNamed(truss, name) || jointAt(truss, to)) return truss
+  return setJoint(truss, name, { x: to.x, y: to.y })
 }
 
 /** Gives a joint this support, or takes it away if it already has it. */

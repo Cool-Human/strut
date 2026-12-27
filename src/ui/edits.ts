@@ -78,6 +78,7 @@ export function addLoad(beam: Beam, type: Load['type']): Beam {
 export function dragTo(beam: Beam, handle: Handle, x: number): Beam {
   const { length } = beam
   const { kind, index, part, offset } = handle
+  if (!itemAt(beam, handle)) return beam
   if (kind === 'support') {
     const support = beam.supports[index]!
     return setSupport(beam, index, { ...support, x: snap(x - offset, length) })

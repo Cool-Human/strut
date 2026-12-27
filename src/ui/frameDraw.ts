@@ -25,6 +25,8 @@ const RELEASE_AT = 21
 const UNIFORM_LENGTH = 24
 /** How far a load that runs along its member is set to one side. */
 const ASIDE = 10
+/** More than any member on a screen takes. */
+const MOST_ARROWS = 500
 
 export interface FrameDrawing {
   frame: Frame
@@ -220,7 +222,8 @@ function drawUniform(ctx: Context, a: Point, b: Point, size: number, way: Point,
   const from = shift(a, offset, ASIDE)
   const to = shift(b, offset, ASIDE)
   const length = Math.hypot(b.x - a.x, b.y - a.y)
-  const count = Math.max(1, Math.round(length / 26))
+  // A member to a joint far off the screen must not mean millions of arrows.
+  const count = Math.min(Math.max(1, Math.round(length / 26)), MOST_ARROWS)
   const spot = (share: number): Point => ({ x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share })
 
   if (!isFlat) {

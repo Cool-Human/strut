@@ -212,3 +212,13 @@ Where the spec left room, the simplest reasonable option was chosen.
   same small marks and 20 largest values, and dense diagrams are drawn one bar to a pixel.
 - **Peak searches skip a segment only when an upper bound shows it is more than a
   millionth short of a value already reached**, so equal peaks are named as before.
+
+# Bad input
+
+- **Everything has to be within 100 km of the origin.** No structure is larger, and far
+  beyond that rounding hides whether it is stable. Files outside this still open, but show
+  a message instead of numbers.
+- **An answer with any number that is not finite is refused**, in the same words as other
+  values too large or too small to solve.
+- **Only the first finger or the main mouse button drags.** A second finger is ignored.
+- **A file that connects two joints twice still opens** and says so, instead of being refused.
