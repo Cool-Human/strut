@@ -158,3 +158,5 @@ vite.config.ts.timestamp-*
 
 # Built from crates/engine
 src/solver/engine.wasm
+
+__pycache__/
