@@ -53,7 +53,6 @@ function pick(points: Extreme[], score: (value: number) => number): Extreme {
   return points.reduce((best, p) => (score(p.value) > score(best.value) + noise ? p : best))
 }
 
-/** The largest and smallest shear and moment. */
 export function findForceExtremes(segments: Segment[], EI: number): Omit<Extremes, 'deflection'> {
   const shears: Extreme[] = []
   const moments: Extreme[] = []

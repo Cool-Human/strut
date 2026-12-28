@@ -4,8 +4,8 @@ import { findFramePeaks, type Frame, type FrameSolution, type SolvedFrameBar } f
 import { format } from '../solver/format'
 import { Boxes } from './boxes'
 import { inFull, MOST_VALUES } from './crowding'
-import { DIAGRAM_COLOURS } from './diagrams'
-import { COLOURS, line, lines, text, type Context } from './draw'
+import { DIAGRAM_COLOURS, ORDINATE_ALPHA } from './diagrams'
+import { COLOURS, FONT, line, lines, text, type Context } from './draw'
 import {
   catchPositions,
   diagramScale,
@@ -15,6 +15,7 @@ import {
   largestMovement,
   movedPoints,
   movementAt,
+  ordinates,
   plotWay,
   readingPosition,
   readingText,
@@ -41,7 +42,7 @@ export interface ResultDrawing {
   selected: Part | null
 }
 
-const ORIGINAL = '#aab4bf'
+const ORIGINAL = '#a9b0b7'
 
 export function drawFrameResult(ctx: Context, { frame, solution, show, view, selected }: ResultDrawing) {
   drawGrid(ctx, view)
@@ -118,8 +119,28 @@ function drawAreas(
   const scale = diagramScale(solution.members, kind, view.scale)
   /** Zoomed out, the outlines of one colour are drawn together. */
   const together = new Map<string, [number, number][][]>()
+  /** The thin lines of the whole diagram, one path for each colour. */
+  const thin = new Map<string, [Point, Point][]>()
+  const outlines: { colour: string; closed: [number, number][] }[] = []
   for (const [index, member] of solution.members.entries()) {
     const { point } = onScreen(member, view, at)
+    const tipOf = (x: number, value: number): Point => {
+      const base = point(x)
+      const way = flip(plotWay(member, kind, value))
+      const size = Math.abs(value) * scale
+      return { x: base.x + way.x * size, y: base.y + way.y * size }
+    }
+    const isPlain = isZoomed && index !== chosen
+    if (!isPlain) {
+      for (const { x, value } of ordinates(member, kind, member.length * view.scale)) {
+        if (isZero(value)) continue
+        const colour = colourOf(kind, value)
+        const ends: [Point, Point] = [point(x), tipOf(x, value)]
+        const same = thin.get(colour)
+        if (same) same.push(ends)
+        else thin.set(colour, [ends])
+      }
+    }
     // Tension and compression on one member take different colours.
     const runs: { x: number; value: number }[][] = [[]]
     for (const sample of samples(member, kind, stepsFor(member.length * view.scale, 24))) {
@@ -132,26 +153,23 @@ function drawAreas(
       if (run.every(({ value }) => isZero(value))) continue
       const colour = colourOf(kind, run.reduce((sum, { value }) => sum + value, 0))
       const outline = run.map(({ x, value }): [number, number] => {
-        const base = point(x)
-        const way = flip(plotWay(member, kind, value))
-        const size = Math.abs(value) * scale
-        return [base.x + way.x * size, base.y + way.y * size]
+        const tip = tipOf(x, value)
+        return [tip.x, tip.y]
       })
       const foot = (x: number): [number, number] => [point(x).x, point(x).y]
       const closed = [foot(run[0]!.x), ...outline, foot(run.at(-1)!.x)]
-      if (isZoomed && index !== chosen) {
-        const same = together.get(colour)
-        if (same) same.push(closed)
-        else together.set(colour, [closed])
+      if (!isPlain) {
+        outlines.push({ colour, closed })
         continue
       }
-      ctx.beginPath()
-      closed.forEach(([x, y]) => ctx.lineTo(x, y))
-      ctx.fillStyle = `${colour}20`
-      ctx.fill()
-      line(ctx, closed, colour, 2)
+      const same = together.get(colour)
+      if (same) same.push(closed)
+      else together.set(colour, [closed])
     }
   }
+  // Every outline goes over every thin line.
+  for (const [colour, ends] of thin) lines(ctx, ends, `${colour}${ORDINATE_ALPHA}`, 0.75)
+  for (const { colour, closed } of outlines) line(ctx, closed, colour, 1.5)
   for (const [colour, outlines] of together) {
     ctx.beginPath()
     for (const outline of outlines) {
@@ -226,7 +244,7 @@ function drawMoved(
       return [px, py]
     })
     if (isPlain) together.push(curve)
-    else line(ctx, curve, DIAGRAM_COLOURS.deflection, 2.5)
+    else line(ctx, curve, DIAGRAM_COLOURS.deflection, 2)
     // Hinges are marked on the moved shape too, where the kink is.
     const from = isPlain ? member.length / 4 : 21 / view.scale
     const ends = [member.releaseStart ? [from] : [], member.releaseEnd ? [member.length - from] : []].flat()
@@ -343,7 +361,7 @@ export function drawReading(
   ctx.fillStyle = COLOURS.ink
   ctx.fill()
 
-  ctx.font = '600 14px system-ui, sans-serif'
+  ctx.font = `600 14px ${FONT}`
   const width = Math.max(ctx.measureText(words).width, ctx.measureText(where).width) + 20
   const height = 42
   const left = pointer.x + 16 + width > view.width - 4 ? pointer.x - 16 - width : pointer.x + 16
@@ -352,7 +370,7 @@ export function drawReading(
     y: Math.min(Math.max(pointer.y - height - 10, 4), view.height - height - 4),
   }
   ctx.beginPath()
-  ctx.roundRect(box.x, box.y, width, height, 8)
+  ctx.roundRect(box.x, box.y, width, height, 2)
   ctx.fillStyle = COLOURS.paper
   ctx.fill()
   ctx.strokeStyle = COLOURS.ink

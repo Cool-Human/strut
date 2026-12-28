@@ -1,7 +1,7 @@
 // Values written on a drawing without covering each other.
 
 import { Boxes } from './boxes'
-import { text, type Context } from './draw'
+import { FONT, text, type Context } from './draw'
 import { overlaps, type LabelBox } from './frameDiagrams'
 import type { View } from './trussView'
 
@@ -43,7 +43,7 @@ export function writeLabels(ctx: Context, view: Pick<View, 'width'>, labels: Lab
     const isForced = size === Infinity
     if (!isForced && written >= most) break
     const say = words()
-    ctx.font = '600 13px system-ui, sans-serif'
+    ctx.font = `600 13px ${FONT}`
     const tries = spots(widthOf(say)).map((spot) => ({
       ...spot,
       x: Math.min(Math.max(spot.x, spot.halfWidth + 4), view.width - spot.halfWidth - 4),

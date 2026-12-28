@@ -1,8 +1,9 @@
 import { valuesOn, type PointValues, type Solution } from '../solver'
 import { Boxes } from './boxes'
 import { MOST_VALUES } from './crowding'
-import { COLOURS, line, text, type Context } from './draw'
+import { COLOURS, FONT, line, lines, text, type Context } from './draw'
 import { format } from '../solver/format'
+import { evenPositions } from './frameDiagrams'
 import type { Box, Layout } from './layout'
 
 interface Diagram {
@@ -18,7 +19,10 @@ interface Diagram {
   closes: boolean
 }
 
-export const DIAGRAM_COLOURS = { shear: '#1d5fd1', moment: '#7a35c9', deflection: '#0b6b64' }
+/** Force diagrams are in one colour. The moved shape is ink, like the structure. */
+export const DIAGRAM_COLOURS = { shear: COLOURS.selected, moment: COLOURS.selected, deflection: COLOURS.ink }
+/** Added to a colour for the thin lines under a force diagram: about 45%. */
+export const ORDINATE_ALPHA = '73'
 
 const DIAGRAMS: Diagram[] = [
   {
@@ -141,27 +145,59 @@ function drawDiagram(
   line(ctx, [[0, box.top], [layout.width, box.top]], COLOURS.line, 1)
   text(ctx, `${title} (${unit})`, 12, box.top + 14, { colour, bold: true, align: 'left' })
   const titleEnd = 12 + ctx.measureText(`${title} (${unit})`).width
-  ctx.font = '12px system-ui, sans-serif'
+  ctx.font = `12px ${FONT}`
   const noteFits = titleEnd + 10 + ctx.measureText(note).width < layout.width - 8
 
   const plotted = curve.map(([x, v]): [number, number] => [toPx(x), toY(v)])
   // Far more points than pixels, as on a beam with thousands of spans.
   const isDense = plotted.length > 4 * layout.width
   if (closes && !isFlat && !isDense) {
-    ctx.beginPath()
-    plotted.forEach(([x, y]) => ctx.lineTo(x, y))
-    ctx.closePath()
-    ctx.fillStyle = `${colour}20`
-    ctx.fill()
+    if (most === Infinity) drawOrdinates(ctx, solution, layout, at, toY, axis, colour)
+    else {
+      // A crowded beam gets a fill, which is far cheaper.
+      ctx.beginPath()
+      plotted.forEach(([x, y]) => ctx.lineTo(x, y))
+      ctx.closePath()
+      ctx.fillStyle = `${colour}20`
+      ctx.fill()
+    }
   }
   line(ctx, [[layout.left, axis], [layout.right, axis]], closes ? COLOURS.soft : COLOURS.line, 1)
   if (isDense && !isFlat) drawColumns(ctx, plotted, colour, closes ? axis : null)
-  else line(ctx, isFlat ? [[layout.left, axis], [layout.right, axis]] : plotted, colour, 2)
+  else line(ctx, isFlat ? [[layout.left, axis], [layout.right, axis]] : plotted, colour, 1.5)
 
   if (note && noteFits) text(labels, note, titleEnd + 10, box.top + 14, { colour: COLOURS.soft, size: 12, align: 'left' })
   if (isFlat) text(labels, 'zero everywhere', layout.width / 2, axis - 12, { colour: COLOURS.soft })
   else drawLabels(labels, diagram, solution, layout, at, toY, most)
   return { diagram, top: box.top, toY, titleEnd }
+}
+
+/** Thin lines from the axis to the curve, as such diagrams are drawn by hand. */
+function drawOrdinates(
+  ctx: Context,
+  solution: Solution,
+  layout: Layout,
+  at: (x: number) => { left: number; right: number },
+  toY: (value: number) => number,
+  axis: number,
+  colour: string,
+) {
+  const length = solution.segments.at(-1)!.x1
+  const sides = forcePositions(solution).flatMap((x) => {
+    const { left, right } = at(x)
+    return isZero(left - right) ? [] : [{ x, value: left }, { x, value: right }]
+  })
+  const jumps = sides.map(({ x }) => x)
+  const even = evenPositions(length, layout.right - layout.left, jumps).map((x) => {
+    // At the far end there is nothing to the right.
+    const { left, right } = at(x)
+    return { x, value: x === length ? left : right }
+  })
+  const ends = [...even, ...sides].map(({ x, value }): [{ x: number; y: number }, { x: number; y: number }] => {
+    const px = layout.toPx(x)
+    return [{ x: px, y: axis }, { x: px, y: toY(value) }]
+  })
+  lines(ctx, ends, `${colour}${ORDINATE_ALPHA}`, 0.75)
 }
 
 /**
@@ -259,7 +295,7 @@ function drawLabels(
     if (written >= most) break
     if (isZero(value)) continue
     const words = closes ? format(value) : `${format(Math.abs(value))} mm ${value < 0 ? 'down' : 'up'}`
-    ctx.font = '13px system-ui, sans-serif'
+    ctx.font = `13px ${FONT}`
     const width = ctx.measureText(words).width
     const shift = align === 'right' ? -width - 5 : align === 'left' ? 5 : -width / 2
     const from = Math.min(Math.max(layout.toPx(x) + shift, 4), layout.width - width - 4)
@@ -280,12 +316,12 @@ function drawLabels(
 
 /** A small filled label, kept inside the canvas and right of minX. */
 function pill(ctx: Context, words: string, x: number, y: number, colour: string, layout: Layout, minX = 4) {
-  ctx.font = '600 13px system-ui, sans-serif'
+  ctx.font = `600 13px ${FONT}`
   const width = ctx.measureText(words).width + 16
   const from = Math.min(Math.max(x - width / 2, minX), layout.width - width - 4)
   ctx.fillStyle = colour
   ctx.beginPath()
-  ctx.roundRect(from, y - 11, width, 22, 11)
+  ctx.roundRect(from, y - 11, width, 22, 2)
   ctx.fill()
   ctx.fillStyle = '#ffffff'
   ctx.textAlign = 'left'

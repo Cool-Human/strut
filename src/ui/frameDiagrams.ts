@@ -41,6 +41,39 @@ function turningPoint({ x0, x1, N0, V0, p, w }: FrameSegment, kind: Diagram): nu
 
 const STEPS = 24
 
+/** Pixels between the thin lines drawn under a force diagram. */
+const ORDINATE_GAP = 10
+
+/**
+ * Where those lines stand on a member `length` long and `px` pixels on screen:
+ * evenly spaced, leaving room for the pair at each of the `jumps`.
+ */
+export function evenPositions(length: number, px: number, jumps: number[] = []): number[] {
+  // A member to a joint far off the screen must not mean millions of lines.
+  const count = Math.min(Math.max(1, Math.round(px / ORDINATE_GAP)), 2000)
+  return Array.from({ length: count + 1 }, (_, n) => (n === count ? length : (length * n) / count)).filter((x) =>
+    jumps.every((jump) => (Math.abs(x - jump) * px) / length > 3),
+  )
+}
+
+/** The values the lines under a diagram reach, including both sides of every jump. */
+export function ordinates(member: SolvedFrameBar, kind: Diagram, px: number): { x: number; value: number }[] {
+  const { segments, EI, length } = member
+  const jumps: number[] = []
+  const sides = segments.slice(1).flatMap((segment, n) => {
+    const x = segment.x0
+    const [before, after] = [valueOn(segments[n]!, kind, x, EI), valueOn(segment, kind, x, EI)]
+    if (isZero(before - after)) return []
+    jumps.push(x)
+    return [{ x, value: before }, { x, value: after }]
+  })
+  const even = evenPositions(length, px, jumps).map((x) => ({
+    x,
+    value: valueOn(segments.find((segment) => x <= segment.x1) ?? segments.at(-1)!, kind, x, EI),
+  }))
+  return [...even, ...sides]
+}
+
 /** The outline of a diagram along a member. A jump is two points at one x. */
 export function samples(member: SolvedFrameBar, kind: Diagram, steps = STEPS): { x: number; value: number }[] {
   return member.segments.flatMap((segment) => {

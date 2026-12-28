@@ -50,9 +50,9 @@
     display: flex;
     align-items: center;
     width: 142px;
+    min-height: var(--target);
     flex: none;
-    border: 1px solid var(--line);
-    border-radius: 8px;
+    border: 1px solid var(--strong);
     background: var(--paper);
   }
   .box:focus-within {
@@ -62,14 +62,14 @@
   input {
     flex: 1;
     min-width: 0;
-    padding: 6px 0 6px 9px;
+    align-self: stretch;
+    padding: 4px 0 4px 8px;
     border: 0;
     outline: 0;
     background: none;
-    font: inherit;
   }
   .unit {
-    padding-right: 9px;
+    padding-right: 8px;
     color: var(--soft);
     font-size: 13px;
   }

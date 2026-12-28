@@ -2,7 +2,7 @@ import type { Joint, JointReaction, JointSupport, SolvedBar, Truss, TrussResult,
 import { format } from '../solver/format'
 import { Boxes } from './boxes'
 import { inFull, MOST_VALUES } from './crowding'
-import { arrow, COLOURS, drawPin, drawRoller, line, lines, text, type Context } from './draw'
+import { arrow, COLOURS, drawPin, drawRoller, FONT, line, lines, text, type Context } from './draw'
 import { GRID, type Part, type Point } from './trussEdits'
 import { exaggeration, FORCE_COLOURS, forceKind, forceLabel } from './trussForces'
 import { isZoomedOut, type Sketch, type View } from './trussView'
@@ -153,13 +153,13 @@ export function drawGrid(ctx: Context, view: View) {
   for (let n = Math.ceil(from.x / step); n * step <= to.x; n++) {
     const { x } = view.toPx({ x: n * step, y: 0 })
     const isLabelled = (n * step) % label === 0
-    line(ctx, [[x, 0], [x, view.height]], isLabelled ? '#dfe5ec' : '#f0f3f7', 1)
+    line(ctx, [[x, 0], [x, view.height]], isLabelled ? '#e2e5e8' : '#f2f3f4', 1)
     if (isLabelled && x > 40) text(ctx, `${format(n * step)} m`, x, view.height - 11, { colour: COLOURS.soft, size: 11 })
   }
   for (let n = Math.ceil(from.y / step); n * step <= to.y; n++) {
     const { y } = view.toPx({ x: 0, y: n * step })
     const isLabelled = (n * step) % label === 0
-    line(ctx, [[0, y], [view.width, y]], isLabelled ? '#dfe5ec' : '#f0f3f7', 1)
+    line(ctx, [[0, y], [view.width, y]], isLabelled ? '#e2e5e8' : '#f2f3f4', 1)
     if (isLabelled && y < view.height - 24 && y > 40) {
       text(ctx, `${format(n * step)} m`, 6, y, { colour: COLOURS.soft, size: 11, align: 'left' })
     }
@@ -178,8 +178,8 @@ function drawDeflected(ctx: Context, truss: Truss, solution: TrussSolution, view
   ctx.setLineDash([5, 4])
   const ends = truss.members.map(({ from, to }): [Point, Point] => [moved.get(from)!, moved.get(to)!])
   // One path per member restarts the dashes at each one.
-  if (truss.members.length > CROWDED) lines(ctx, ends, '#4d5a68', 1.5)
-  else for (const [a, b] of ends) line(ctx, [[a.x, a.y], [b.x, b.y]], '#4d5a68', 1.5)
+  if (truss.members.length > CROWDED) lines(ctx, ends, COLOURS.soft, 1.5)
+  else for (const [a, b] of ends) line(ctx, [[a.x, a.y], [b.x, b.y]], COLOURS.soft, 1.5)
   ctx.setLineDash([])
 }
 
@@ -192,7 +192,7 @@ function drawForceLabels(ctx: Context, members: SolvedBar[], at: Map<string, Poi
   for (const { from, to, force } of members) {
     const [a, b] = [at.get(from)!, at.get(to)!]
     const words = forceLabel(force)
-    ctx.font = '600 13px system-ui, sans-serif'
+    ctx.font = `600 13px ${FONT}`
     const half = ctx.measureText(words).width / 2 + 5
     const spots = [0.5, 0.36, 0.64, 0.26, 0.74].map((t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, half }))
     const isClear = (spot: (typeof spots)[number]) =>
@@ -204,7 +204,7 @@ function drawForceLabels(ctx: Context, members: SolvedBar[], at: Map<string, Poi
     use(spot)
     ctx.fillStyle = COLOURS.paper
     ctx.beginPath()
-    ctx.roundRect(spot.x - half, spot.y - 10, half * 2, 20, 6)
+    ctx.roundRect(spot.x - half, spot.y - 10, half * 2, 20, 2)
     ctx.fill()
     text(ctx, words, spot.x, spot.y + 0.5, { colour: FORCE_COLOURS[forceKind(force)], bold: true })
   }

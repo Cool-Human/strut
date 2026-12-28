@@ -144,6 +144,7 @@
     <button aria-pressed={mode === 'truss'} onclick={() => choose('truss')}>Truss</button>
     <button aria-pressed={mode === 'frame'} onclick={() => choose('frame')}>Frame</button>
   </div>
+  <span class="break"></span>
   {#if mode === 'beam'}
     <button onclick={() => startBeam(emptyBeam())}>New beam</button>
   {:else if mode === 'truss'}
@@ -154,8 +155,10 @@
   <button onclick={open}>Open</button>
   <button onclick={save}>Save</button>
   <span class="gap"></span>
-  <button onclick={() => editor.undo()} disabled={!editor.canUndo}>Undo</button>
-  <button onclick={() => editor.redo()} disabled={!editor.canRedo}>Redo</button>
+  <span class="history">
+    <button onclick={() => editor.undo()} disabled={!editor.canUndo}>Undo</button>
+    <button onclick={() => editor.redo()} disabled={!editor.canRedo}>Redo</button>
+  </span>
 </header>
 
 {#if mode === 'beam'}
@@ -173,43 +176,71 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px;
-    padding: 10px 16px;
-    background: var(--paper);
-    border-bottom: 1px solid var(--line);
+    gap: 6px;
+    padding: 6px 16px;
+    border-bottom: 1px solid var(--strong);
   }
   h1 {
-    margin-right: 10px;
-    font-size: 18px;
+    margin-right: 12px;
+    font-size: 16px;
     letter-spacing: 0.04em;
   }
   .mode {
     display: flex;
-    margin-right: 10px;
-    padding: 3px;
-    border-radius: 10px;
-    background: #e8edf4;
+    margin-right: 18px;
   }
+  /* Plain tabs: the chosen one has a line under it. */
   .mode button {
-    padding: 4px 14px;
-    border-color: transparent;
+    padding: 4px 10px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
     background: none;
   }
+  .mode button:hover {
+    background: var(--control);
+  }
   .mode button[aria-pressed='true'] {
-    background: var(--paper);
-    box-shadow: 0 1px 2px #1f293326;
-    font-weight: 600;
+    border-bottom-color: var(--accent);
+    font-weight: 700;
   }
   .gap {
     flex: 1;
   }
+  .break {
+    display: none;
+  }
+  .history {
+    display: flex;
+    gap: 6px;
+  }
   footer {
     position: sticky;
     bottom: 0;
-    padding: 8px 16px;
-    background: #fff7e0;
-    border-top: 1px solid #ecdcae;
-    color: #5f4a10;
-    text-align: center;
+    z-index: 4;
+    padding: 7px 16px;
+    border-top: 2px solid var(--strong);
+    background: var(--control);
+    font-weight: 600;
+  }
+  @media (max-width: 600px) {
+    header {
+      padding: 4px 8px;
+    }
+    h1 {
+      margin-right: auto;
+    }
+    .mode {
+      margin-right: 0;
+    }
+    /* The name and tabs take one row, the file buttons the next. */
+    .break {
+      display: block;
+      width: 100%;
+    }
+    footer {
+      padding: 6px 8px;
+      font-size: 13px;
+    }
   }
 </style>

@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { WorkingStep } from '../solver'
 
-  /** The method's name, and its steps in order. */
   let { method, steps }: { method: string; steps: WorkingStep[] } = $props()
 
   /** Splits "R_A × 6" into plain and subscript pieces. */
@@ -53,29 +52,26 @@
 
 <style>
   section {
-    padding: 18px 22px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--paper);
-    scroll-margin-top: 12px;
+    padding-top: 4px;
+    scroll-margin-top: 8px;
   }
   h2 {
-    font-size: 17px;
+    font-size: 15px;
   }
   h3 {
     margin: 0 0 4px;
-    font-size: 15px;
+    font-size: 14px;
   }
   ol {
     margin: 0;
     padding-left: 22px;
   }
   li {
-    margin-top: 18px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
   }
   li::marker {
-    color: var(--soft);
-    font-weight: 600;
+    font-weight: 700;
   }
   p {
     max-width: 72ch;
@@ -87,17 +83,16 @@
   .equation {
     max-width: none;
     overflow-wrap: anywhere;
-    padding: 3px 12px;
-    border-left: 3px solid #c9d8f5;
-    font: 15px/1.6 Cambria, 'STIX Two Text', Georgia, serif;
+    padding: 1px 12px;
+    border-left: 1px solid var(--strong);
   }
   .scroll {
     overflow-x: auto;
   }
+  /* Ruled across only. */
   table {
     margin: 8px 0;
     border-collapse: collapse;
-    font-variant-numeric: tabular-nums;
   }
   caption {
     padding-bottom: 4px;
@@ -107,16 +102,15 @@
   }
   th,
   td {
-    padding: 4px 12px;
-    border: 1px solid var(--line);
+    padding: 3px 12px;
+    border-bottom: 1px solid var(--line);
     text-align: right;
     white-space: nowrap;
   }
-  th {
-    background: #f4f6f9;
-    font-weight: 600;
+  thead th {
+    border-bottom-color: var(--strong);
   }
-  thead td {
-    border: 0;
+  th {
+    font-weight: 600;
   }
 </style>

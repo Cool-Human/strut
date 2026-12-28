@@ -7,14 +7,16 @@ import { MOMENT_RADIUS, UDL_HEIGHT, udlLevel, type Layout } from './layout'
 import { drawSmallSupport, tickArrows } from './zoomedDraw'
 
 export const COLOURS = {
-  ink: '#1f2933',
-  soft: '#62707f',
-  line: '#d8dee6',
+  ink: '#1b1f23',
+  soft: '#555c63',
+  line: '#c9ced3',
   paper: '#ffffff',
   load: '#b8430c',
   reaction: '#15703a',
-  selected: '#2563eb',
+  selected: '#1a4f8a',
 }
+/** The same family as the page, for words on the canvas. */
+export const FONT = '"Segoe UI", "Helvetica Neue", Arial, sans-serif'
 
 export type Context = CanvasRenderingContext2D
 
@@ -26,7 +28,7 @@ export function text(
   options: { colour?: string; size?: number; bold?: boolean; align?: CanvasTextAlign } = {},
 ) {
   const { colour = COLOURS.ink, size = 13, bold = false, align = 'center' } = options
-  ctx.font = `${bold ? '600 ' : ''}${size}px system-ui, sans-serif`
+  ctx.font = `${bold ? '600 ' : ''}${size}px ${FONT}`
   ctx.textAlign = align
   ctx.textBaseline = 'middle'
   // A paper-coloured edge keeps words readable over lines.
@@ -34,6 +36,11 @@ export function text(
   ctx.lineJoin = 'round'
   ctx.strokeStyle = COLOURS.paper
   ctx.strokeText(words, x, y)
+  // The gap above a decimal point too, where a line would read as a colon.
+  const width = ctx.measureText(words).width
+  const left = align === 'center' ? x - width / 2 : align === 'right' || align === 'end' ? x - width : x
+  ctx.fillStyle = COLOURS.paper
+  ctx.fillRect(left, y - size * 0.36, width, size * 0.72)
   ctx.fillStyle = colour
   ctx.fillText(words, x, y)
 }
@@ -268,7 +275,7 @@ export function drawBeam(ctx: Context, beam: Beam, result: Result | null, layout
   if (selected?.kind === 'support') {
     ctx.fillStyle = `${COLOURS.selected}24`
     ctx.beginPath()
-    ctx.roundRect(layout.toPx(beam.supports[selected.index]!.x) - 23, layout.beamY - 30, 46, 62, 8)
+    ctx.roundRect(layout.toPx(beam.supports[selected.index]!.x) - 23, layout.beamY - 30, 46, 62, 2)
     ctx.fill()
   }
 

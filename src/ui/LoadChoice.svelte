@@ -89,6 +89,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    padding: 2px 0;
   }
   /* Wide enough to read a combination's name. */
   .chosen :global(input[type='text']) {
@@ -96,11 +97,6 @@
   }
   select {
     width: 210px;
-    padding: 6px 5px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--paper);
-    font: inherit;
     font-weight: 600;
   }
   .chosen {
@@ -109,10 +105,9 @@
     grid-template-columns: minmax(0, 1fr);
     overflow-wrap: anywhere;
     gap: 8px;
-    margin: 8px 0;
-    padding: 10px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
+    margin: 6px 0 8px;
+    padding: 8px 6px;
+    background: var(--control);
   }
   .heading {
     color: var(--soft);
@@ -124,6 +119,6 @@
   }
   .delete {
     justify-self: end;
-    color: #b42318;
+    color: var(--danger);
   }
 </style>

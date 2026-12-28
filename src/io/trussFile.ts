@@ -18,7 +18,6 @@ export function trussToFile(truss: Truss): string {
 
 const DAMAGED = 'Part of this file is missing or damaged, so it was not opened.'
 
-/** Opens a file of any kind. */
 export function openProject(contents: string): OpenedProject {
   const data = parse(contents)
   if (isRecord(data) && data.version === TRUSS_FILE_VERSION && 'truss' in data) {

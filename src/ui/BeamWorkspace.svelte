@@ -39,13 +39,17 @@
 <Workspace {examples} current={editor.beam} {onpick} {problem} {ondismiss} working={solved ? working : null}>
   {#snippet tools()}
     <span>Add a support:</span>
-    {#each SUPPORTS as [type, name] (type)}
-      <button onclick={() => editor.add(addSupport(editor.beam, type), 'support')}>{name}</button>
-    {/each}
+    <div class="strip">
+      {#each SUPPORTS as [type, name] (type)}
+        <button onclick={() => editor.add(addSupport(editor.beam, type), 'support')}>{name}</button>
+      {/each}
+    </div>
     <span class="second">Add a load:</span>
-    {#each LOADS as [type, name] (type)}
-      <button onclick={() => editor.add(addLoad(editor.beam, type), 'load')}>{name}</button>
-    {/each}
+    <div class="strip">
+      {#each LOADS as [type, name] (type)}
+        <button onclick={() => editor.add(addLoad(editor.beam, type), 'load')}>{name}</button>
+      {/each}
+    </div>
   {/snippet}
 
   {#snippet canvas()}

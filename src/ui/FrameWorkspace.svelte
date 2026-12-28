@@ -58,7 +58,7 @@
 
 <Workspace examples={FRAME_EXAMPLES} current={editor.frame} {onpick} {problem} {ondismiss} working={solved ? working : null}>
   {#snippet tools()}
-    <div class="tools" role="group" aria-label="Drawing tools">
+    <div class="strip" role="group" aria-label="Drawing tools">
       {#each TOOLS as [name, label] (name)}
         <button aria-pressed={tool === name} onclick={() => choose(name)}>{label}</button>
       {/each}
@@ -81,17 +81,3 @@
 </Workspace>
 
 {#snippet working()}<HowPanel method="the stiffness method" {steps} />{/snippet}
-
-<style>
-  .tools {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  button[aria-pressed='true'] {
-    border-color: var(--accent);
-    background: #e6eefc;
-    color: #1d4fc4;
-    font-weight: 600;
-  }
-</style>

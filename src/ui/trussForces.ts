@@ -7,7 +7,7 @@ export type ForceKind = 'tension' | 'compression' | 'zero'
 export const FORCE_COLOURS: Record<ForceKind, string> = {
   tension: '#1d5fd1',
   compression: '#c01648',
-  zero: '#74808d',
+  zero: '#646c74',
 }
 
 /** Anything smaller is rounding, not a force. */

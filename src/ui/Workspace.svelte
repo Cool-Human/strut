@@ -64,23 +64,36 @@
     gap: 8px;
   }
   nav {
-    padding: 8px 16px 0;
+    column-gap: 4px;
+    row-gap: 0;
+    padding: 2px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  nav span {
+    margin-right: 8px;
   }
   nav button {
-    padding: 4px 11px;
-    border-radius: 99px;
+    padding: 2px 10px;
+    border: 0;
+    background: none;
+  }
+  nav button:hover {
+    background: none;
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   nav button[aria-pressed='true'] {
-    border-color: var(--accent);
-    background: #e6eefc;
-    color: #1d4fc4;
+    font-weight: 700;
   }
   .problem {
-    margin: 10px 16px 0;
-    padding: 8px 14px;
-    border: 1px solid #f1b8b2;
-    border-radius: 10px;
-    background: #fdeeec;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 8px 16px 0;
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--warn);
   }
   .gap {
     flex: 1;
@@ -94,39 +107,50 @@
   }
   .how {
     border-color: var(--accent);
-    background: var(--accent);
-    color: #ffffff;
+    background: var(--paper);
+    color: var(--accent);
     font-weight: 600;
   }
-  .how:hover:not(:disabled) {
-    background: #1d4fc4;
+  .how:disabled {
+    border-color: var(--line);
+    color: var(--disabled);
   }
   main {
     display: flex;
     align-items: flex-start;
-    gap: 14px;
-    padding: 12px 16px;
+    gap: 12px;
+    padding: 8px 16px 10px;
   }
   .work {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     min-width: 0;
   }
   aside {
     display: flex;
     flex-direction: column;
-    flex: 0 0 316px;
+    flex: 0 0 328px;
     gap: 16px;
     position: sticky;
-    top: 12px;
-    max-height: calc(100vh - 60px);
-    padding: 2px 4px;
+    top: 8px;
+    /* Clear of the footer before the page is scrolled. */
+    max-height: calc(100vh - 136px);
+    padding: 2px 2px 2px 12px;
+    border-left: 1px solid var(--strong);
     overflow-y: auto;
   }
+  /* Sections keep their own height, and the panel scrolls. */
+  aside > :global(*) {
+    flex: none;
+  }
   aside :global(summary) {
-    color: var(--soft);
+    min-height: var(--target);
+    border-bottom: 1px solid var(--strong);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: var(--target);
     cursor: pointer;
   }
   aside :global(details[open]) {
@@ -145,6 +169,29 @@
       position: static;
       flex: none;
       max-height: none;
+      padding: 8px 0 0;
+      border-top: 1px solid var(--strong);
+      border-left: 0;
+    }
+  }
+  @media (max-width: 600px) {
+    nav,
+    main,
+    .problem {
+      padding-right: 8px;
+      padding-left: 8px;
+    }
+    nav span {
+      width: 100%;
+      padding-top: 4px;
+    }
+    /* Each tool group's name sits over its strip. */
+    .add :global(span:not(.gap)) {
+      width: 100%;
+      margin-bottom: -4px;
+    }
+    .problem {
+      margin: 8px 8px 0;
     }
   }
 </style>

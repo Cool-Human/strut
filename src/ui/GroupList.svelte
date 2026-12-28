@@ -53,10 +53,8 @@
   .group {
     display: grid;
     gap: 8px;
-    margin: 8px 0;
-    padding: 10px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
   }
   .foot {
     display: flex;
@@ -65,6 +63,6 @@
     color: var(--soft);
   }
   .delete {
-    color: #b42318;
+    color: var(--danger);
   }
 </style>

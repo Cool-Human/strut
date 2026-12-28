@@ -152,10 +152,9 @@
   .stage {
     position: relative;
     /* Fills the window, less the header, examples, buttons and footer. */
-    height: max(600px, calc(100vh - 204px));
+    height: max(600px, calc(100vh - 188px));
     background: var(--paper);
-    border: 1px solid var(--line);
-    border-radius: 12px;
+    border: 1px solid var(--strong);
     overflow: hidden;
   }
   canvas {
@@ -176,11 +175,9 @@
   }
   .problem p {
     margin: 0;
-    padding: 16px 20px;
-    border: 1px solid #ecdcae;
-    border-radius: 12px;
-    background: #fff7e0;
-    font-size: 16px;
-    text-align: center;
+    padding: 12px 16px;
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--warn);
+    background: var(--paper);
   }
 </style>
