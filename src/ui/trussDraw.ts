@@ -1,12 +1,12 @@
-import type { Joint, JointReaction, SolvedBar, Truss, TrussResult, TrussSolution } from '../solver'
+import type { Joint, JointReaction, JointSupport, SolvedBar, Truss, TrussResult, TrussSolution } from '../solver'
 import { format } from '../solver/format'
 import { arrow, COLOURS, drawPin, drawRoller, line, text, type Context } from './draw'
 import { GRID, type Part, type Point } from './trussEdits'
 import { exaggeration, FORCE_COLOURS, forceKind, forceLabel } from './trussForces'
-import type { View } from './trussView'
+import type { Sketch, View } from './trussView'
 
 export const JOINT_RADIUS = 11
-const ARROW = 48
+export const ARROW = 48
 
 export interface TrussDrawing {
   truss: Truss
@@ -53,7 +53,7 @@ export function drawTruss(ctx: Context, { truss, result, view, selected, pending
 }
 
 /** Grid lines, thinned out when they would be too close, with distances. */
-function drawGrid(ctx: Context, view: View) {
+export function drawGrid(ctx: Context, view: View) {
   const step = [GRID, 1, 2, 5, 10, 20, 50].find((metres) => metres * view.scale >= 16) ?? 100
   const label = [1, 2, 5, 10, 20, 50].find((metres) => metres >= step && metres * view.scale >= 55) ?? 100
   const from = view.toMetres({ x: 0, y: view.height })
@@ -127,7 +127,7 @@ function drawReaction(ctx: Context, { right, up }: JointReaction, { x, y }: Poin
 }
 
 /** Unit directions on screen from a joint along its members. */
-function directionsFrom(truss: Truss, { name }: Joint, at: Map<string, Point>): Point[] {
+export function directionsFrom(truss: Sketch, { name }: { name: string }, at: Map<string, Point>): Point[] {
   const centre = at.get(name)!
   return truss.members
     .filter((bar) => bar.from === name || bar.to === name)
@@ -139,15 +139,15 @@ function directionsFrom(truss: Truss, { name }: Joint, at: Map<string, Point>): 
 }
 
 /** 1 if a member runs exactly this way, less if they only lean towards it. */
-const towards = (directions: Point[], way: Point) => Math.max(0, ...directions.map((d) => d.x * way.x + d.y * way.y))
+export const towards = (directions: Point[], way: Point) => Math.max(0, ...directions.map((d) => d.x * way.x + d.y * way.y))
 
 /** Whether a joint's support is drawn above it, because members run below. */
-function hangs(truss: Truss, joint: Joint, at: Map<string, Point>): boolean {
+export function hangs(truss: Sketch, joint: { name: string }, at: Map<string, Point>): boolean {
   const directions = directionsFrom(truss, joint, at)
   return towards(directions, { x: 0, y: 1 }) > 0.7 && towards(directions, { x: 0, y: -1 }) < 0.7
 }
 
-function drawJointSupport(ctx: Context, { support }: Joint, { x, y }: Point, isAbove: boolean) {
+export function drawJointSupport(ctx: Context, { support }: { support: JointSupport | null }, { x, y }: Point, isAbove: boolean) {
   if (!support) return
   ctx.save()
   ctx.translate(x, y)
@@ -157,7 +157,7 @@ function drawJointSupport(ctx: Context, { support }: Joint, { x, y }: Point, isA
   ctx.restore()
 }
 
-function drawJoint(ctx: Context, { name }: Joint, { x, y }: Point, isSelected: boolean) {
+export function drawJoint(ctx: Context, { name }: { name: string }, { x, y }: Point, isSelected: boolean) {
   if (isSelected) {
     ctx.beginPath()
     ctx.arc(x, y, JOINT_RADIUS + 6, 0, Math.PI * 2)
@@ -174,15 +174,18 @@ function drawJoint(ctx: Context, { name }: Joint, { x, y }: Point, isSelected: b
   text(ctx, name, x, y + 0.5, { bold: true, size: name.length > 1 ? 10 : 12 })
 }
 
+function drawJointLoads(ctx: Context, truss: Truss, joint: Joint, at: Map<string, Point>) {
+  const taken = directionsFrom(truss, joint, at)
+  if (joint.support) taken.push({ x: 0, y: hangs(truss, joint, at) ? -1 : 1 })
+  drawJointArrows(ctx, at.get(joint.name)!, taken, joint.right, joint.down)
+}
+
 /**
  * Arrows for the horizontal and vertical parts. Each one pushes on the joint,
  * unless a member or support is in the way there: then it pulls from the
- * other side.
+ * other side. `taken` holds the ways that are in use.
  */
-function drawJointLoads(ctx: Context, truss: Truss, joint: Joint, at: Map<string, Point>) {
-  const centre = at.get(joint.name)!
-  const taken = directionsFrom(truss, joint, at)
-  if (joint.support) taken.push({ x: 0, y: hangs(truss, joint, at) ? -1 : 1 })
+export function drawJointArrows(ctx: Context, centre: Point, taken: Point[], right: number, down: number) {
   /** How crowded it is on one side of the joint. */
   const crowding = (dx: number, dy: number) => towards(taken, { x: dx, y: dy })
 
@@ -210,6 +213,6 @@ function drawJointLoads(ctx: Context, truss: Truss, joint: Joint, at: Map<string
       align: dx === 0 ? 'center' : ux * far < 0 ? 'right' : 'left',
     })
   }
-  draw(joint.right, 1, 0)
-  draw(joint.down, 0, 1)
+  draw(right, 1, 0)
+  draw(down, 0, 1)
 }

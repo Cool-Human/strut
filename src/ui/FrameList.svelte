@@ -1,0 +1,301 @@
+<script lang="ts">
+  import type { FrameBar, FrameJoint, FrameSupport } from '../solver'
+  import { format } from '../solver/format'
+  import {
+    addPointLoad,
+    isOn,
+    jointLoad,
+    memberLength,
+    removeLoad,
+    setJointLoad,
+    setJointPlace,
+    setLoad,
+    setMember,
+    setSupport,
+    setUniform,
+    totalLoads,
+    uniformLoad,
+    type PointLoad,
+  } from './frameEdits'
+  import { memberValueText, type FrameView } from './frameDiagrams'
+  import type { FrameEditor } from './frameEditor.svelte'
+  import NumberField from './NumberField.svelte'
+  import type { Part } from './trussEdits'
+
+  let { editor, show }: { editor: FrameEditor; show: FrameView } = $props()
+
+  const frame = $derived(editor.frame)
+  const selected = $derived(editor.selected)
+  const caseIndex = $derived(editor.caseIndex)
+  const loads = $derived(caseIndex === null ? [] : frame.cases[caseIndex]!.loads)
+  /** What rows describe: the factored loads while a combination is on screen. */
+  const shown = $derived(editor.result.ok ? totalLoads(editor.result.loads) : loads)
+  const SUPPORT_NAMES: Record<FrameSupport, string> = { pin: 'Pin', roller: 'Roller', fixed: 'Fixed' }
+
+  const isJoint = (name: string) => selected?.kind === 'joint' && selected.name === name
+  const isMember = (from: string, to: string) =>
+    selected?.kind === 'member' &&
+    ((selected.from === from && selected.to === to) || (selected.from === to && selected.to === from))
+  const toggle = (part: Part, isOpen: boolean) => editor.select(isOpen ? null : part)
+  const onsettle = () => editor.settle()
+
+  const forces = (right: number, down: number, unit: string) =>
+    [
+      right && `${format(Math.abs(right))} ${unit} ${right > 0 ? '→' : '←'}`,
+      down && `${format(Math.abs(down))} ${unit} ${down > 0 ? '↓' : '↑'}`,
+    ].filter(Boolean)
+
+  function describeJoint({ name, x, y, support }: FrameJoint): string {
+    const own = shown.flatMap((load) => (load.type === 'joint' && load.joint === name ? [load] : []))
+    const words = own.flatMap(({ right, down, moment }) => [
+      ...forces(right, down, 'kN'),
+      moment && `${moment > 0 ? '↺' : '↻'} ${format(Math.abs(moment))} kN·m`,
+    ])
+    return [`(${format(x)}, ${format(y)})`, support && SUPPORT_NAMES[support], ...words].filter(Boolean).join(', ')
+  }
+
+  function describeMember({ from, to, releaseFrom, releaseTo }: FrameBar, index: number): string {
+    // With a diagram on screen the row gives that member's largest value.
+    if (editor.result.ok && show !== 'loads' && show !== 'deflected') {
+      return memberValueText(editor.result.members[index]!, show)
+    }
+    const words = shown.flatMap((load) =>
+      isOn(load, from, to) ? forces(load.right, load.down, load.type === 'uniform' ? 'kN/m' : 'kN') : [],
+    )
+    const hinges = [releaseFrom && from, releaseTo && to].filter(Boolean)
+    return [`${format(memberLength(frame, from, to))} m`, ...words, hinges.length && `hinge at ${hinges.join(' and ')}`]
+      .filter(Boolean)
+      .join(', ')
+  }
+
+  const place = (name: string, axis: 'x' | 'y', value: number) =>
+    editor.change(setJointPlace(frame, name, { [axis]: value }), `${name}-${axis}`)
+  const onJoint = (name: string, part: 'right' | 'down' | 'moment', value: number) =>
+    editor.change(setJointLoad(frame, caseIndex!, name, { [part]: value }), `${name}-load-${part}`)
+  const onUniform = (from: string, to: string, part: 'right' | 'down', value: number) =>
+    editor.change(setUniform(frame, caseIndex!, from, to, { [part]: value }), `${from}-${to}-uniform-${part}`)
+  const onPoint = (index: number, load: PointLoad, part: 'at' | 'right' | 'down', value: number) =>
+    editor.change(setLoad(frame, caseIndex!, index, { ...load, [part]: value }), `point-${index}-${part}`)
+
+  /** Ticks and lists are one change each. */
+  function commit(next: typeof frame) {
+    editor.change(next)
+    editor.settle()
+  }
+</script>
+
+<section aria-label="Joints">
+  <h2>Joints</h2>
+  {#if frame.joints.length === 0}
+    <p class="hint">None yet. Choose Joint, then click the grid.</p>
+  {/if}
+  {#each frame.joints as joint (joint.name)}
+    <div class={['item', { open: isJoint(joint.name) }]}>
+      <button class="row" aria-expanded={isJoint(joint.name)} onclick={() => toggle({ kind: 'joint', name: joint.name }, isJoint(joint.name))}>
+        <strong>{joint.name}</strong>
+        <span>{describeJoint(joint)}</span>
+      </button>
+      {#if isJoint(joint.name)}
+        <div class="fields">
+          <NumberField label="Across" unit="m" value={joint.x} onchange={(x) => place(joint.name, 'x', x)} {onsettle} />
+          <NumberField label="Up" unit="m" value={joint.y} onchange={(y) => place(joint.name, 'y', y)} {onsettle} />
+          <label class="choice">
+            <span>Support</span>
+            <select
+              value={joint.support ?? ''}
+              onchange={(event) =>
+                commit(setSupport(frame, joint.name, (event.currentTarget.value || null) as FrameSupport | null))}
+            >
+              <option value="">None</option>
+              {#each Object.entries(SUPPORT_NAMES) as [type, name] (type)}<option value={type}>{name}</option>{/each}
+            </select>
+          </label>
+          {#if caseIndex === null}
+            <p class="hint">Choose a load case to change loads.</p>
+          {:else}
+            {const load = $derived(jointLoad(loads, joint.name))}
+            <NumberField
+              label="Load to the right"
+              unit="kN"
+              value={load?.right ?? 0}
+              onchange={(value) => onJoint(joint.name, 'right', value)}
+              {onsettle}
+            />
+            <NumberField
+              label="Load downward"
+              unit="kN"
+              value={load?.down ?? 0}
+              onchange={(value) => onJoint(joint.name, 'down', value)}
+              {onsettle}
+            />
+            <NumberField
+              label="Moment (↺ is +)"
+              unit="kN·m"
+              value={load?.moment ?? 0}
+              onchange={(value) => onJoint(joint.name, 'moment', value)}
+              {onsettle}
+            />
+          {/if}
+          <button class="delete" onclick={() => editor.remove({ kind: 'joint', name: joint.name })}>Delete joint</button>
+        </div>
+      {/if}
+    </div>
+  {/each}
+</section>
+
+<section aria-label="Members">
+  <h2>Members</h2>
+  {#if frame.members.length === 0}
+    <p class="hint">None yet. Choose Member, then click two joints.</p>
+  {/if}
+  {#each frame.members as member, n (`${member.from} ${member.to}`)}
+    {const { from, to } = $derived(member)}
+    <div class={['item', { open: isMember(from, to) }]}>
+      <button class="row" aria-expanded={isMember(from, to)} onclick={() => toggle({ kind: 'member', from, to }, isMember(from, to))}>
+        <strong>{from}{to}</strong>
+        <span>{describeMember(member, n)}</span>
+      </button>
+      {#if isMember(from, to)}
+        <div class="fields">
+          <span>{format(memberLength(frame, from, to))} m long</span>
+          {#if frame.groups.length > 1}
+            <label class="choice">
+              <span>Group</span>
+              <select
+                value={member.group}
+                onchange={(event) => commit(setMember(frame, from, to, { group: event.currentTarget.value }))}
+              >
+                {#each frame.groups as { name } (name)}<option value={name}>{name}</option>{/each}
+              </select>
+            </label>
+          {/if}
+          {#each [['releaseFrom', from], ['releaseTo', to]] as const as [key, end] (key)}
+            <label class="check">
+              <input
+                type="checkbox"
+                checked={member[key]}
+                onchange={(event) => commit(setMember(frame, from, to, { [key]: event.currentTarget.checked }))}
+              />
+              Hinge at {end}
+            </label>
+          {/each}
+          {#if caseIndex === null}
+            <p class="hint">Choose a load case to change loads.</p>
+          {:else}
+            {const uniform = $derived(uniformLoad(loads, from, to))}
+            <NumberField
+              label="Uniform load to the right"
+              unit="kN/m"
+              value={uniform?.right ?? 0}
+              onchange={(value) => onUniform(from, to, 'right', value)}
+              {onsettle}
+            />
+            <NumberField
+              label="Uniform load downward"
+              unit="kN/m"
+              value={uniform?.down ?? 0}
+              onchange={(value) => onUniform(from, to, 'down', value)}
+              {onsettle}
+            />
+            {#each loads as load, index (index)}
+              {#if load.type === 'point' && isOn(load, from, to)}
+                <div class="point" role="group" aria-label="Point load">
+                  <NumberField
+                    label="Distance from {from}"
+                    unit="m"
+                    value={load.at}
+                    onchange={(value) => onPoint(index, load, 'at', value)}
+                    {onsettle}
+                  />
+                  <NumberField
+                    label="To the right"
+                    unit="kN"
+                    value={load.right}
+                    onchange={(value) => onPoint(index, load, 'right', value)}
+                    {onsettle}
+                  />
+                  <NumberField
+                    label="Downward"
+                    unit="kN"
+                    value={load.down}
+                    onchange={(value) => onPoint(index, load, 'down', value)}
+                    {onsettle}
+                  />
+                  <button class="delete" onclick={() => commit(removeLoad(frame, caseIndex, index))}>Delete load</button>
+                </div>
+              {/if}
+            {/each}
+            <button onclick={() => commit(addPointLoad(frame, caseIndex, from, to))}>Add point load</button>
+          {/if}
+          <button class="delete" onclick={() => editor.remove({ kind: 'member', from, to })}>Delete member</button>
+        </div>
+      {/if}
+    </div>
+  {/each}
+</section>
+
+<style>
+  .hint {
+    margin: 0;
+    color: var(--soft);
+  }
+  .item {
+    margin-bottom: 4px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .item.open {
+    border-color: var(--accent);
+  }
+  .row {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 0;
+    text-align: left;
+  }
+  .row span {
+    color: var(--soft);
+    text-align: right;
+  }
+  .fields {
+    display: grid;
+    gap: 8px;
+    padding: 4px 10px 10px;
+  }
+  .choice {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  select {
+    width: 142px;
+    padding: 6px 5px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--paper);
+    font: inherit;
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .check input {
+    margin: 0;
+  }
+  .point {
+    display: grid;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+  .delete {
+    justify-self: end;
+    color: #b42318;
+  }
+</style>

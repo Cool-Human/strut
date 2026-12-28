@@ -21,8 +21,9 @@ const snap = (value: number) => Math.round(value / GRID) * GRID + 0
 export const jointNamed = (truss: Truss, name: string): Joint | undefined =>
   truss.joints.find((joint) => joint.name === name)
 
-export const jointAt = (truss: Truss, { x, y }: Point): Joint | undefined =>
-  truss.joints.find((joint) => Math.hypot(joint.x - x, joint.y - y) < 1e-6)
+/** For trusses and frames alike. */
+export const jointAt = <J extends Point>({ joints }: { joints: readonly J[] }, { x, y }: Point): J | undefined =>
+  joints.find((joint) => Math.hypot(joint.x - x, joint.y - y) < 1e-6)
 
 const joins = (bar: Bar, a: string, b: string) =>
   (bar.from === a && bar.to === b) || (bar.from === b && bar.to === a)

@@ -1,37 +1,49 @@
 <script lang="ts">
   import { warnBeforeClosing } from '../io/closing'
   import { openTextFile, saveTextFile } from '../io/files'
+  import { frameToFile } from '../io/frameFile'
   import { FILE_EXTENSION, toFile } from '../io/project'
   import { openProject, trussToFile } from '../io/trussFile'
-  import type { Beam, Truss } from '../solver'
+  import type { Beam, Frame, Truss } from '../solver'
+  import { list } from '../solver/layout'
   import BeamWorkspace from './BeamWorkspace.svelte'
   import { emptyBeam } from './edits'
   import { Editor } from './editor.svelte'
   import { EXAMPLES } from './examples'
+  import { emptyFrame } from './frameEdits'
+  import { FrameEditor } from './frameEditor.svelte'
+  import { FRAME_EXAMPLES } from './frameExamples'
+  import FrameWorkspace from './FrameWorkspace.svelte'
   import { emptyTruss } from './trussEdits'
   import { TrussEditor } from './trussEditor.svelte'
   import { TRUSS_EXAMPLES } from './trussExamples'
   import TrussWorkspace from './TrussWorkspace.svelte'
 
-  type Mode = 'beam' | 'truss'
+  type Mode = 'beam' | 'truss' | 'frame'
 
   // Each keeps its own work, so switching between them loses nothing.
   const beams = new Editor(EXAMPLES[0]!.beam)
   const trusses = new TrussEditor(TRUSS_EXAMPLES[0]!.project)
+  const frames = new FrameEditor(FRAME_EXAMPLES[0]!.project)
+  const editors = { beam: beams, truss: trusses, frame: frames }
 
   let mode = $state<Mode>('beam')
   warnBeforeClosing(() => {
-    const unsaved = [beams.hasUnsavedWork && 'beam', trusses.hasUnsavedWork && 'truss'].filter((kind) => kind !== false)
+    const unsaved = (['beam', 'truss', 'frame'] as const).filter((kind) => editors[kind].hasUnsavedWork)
     if (unsaved.length === 0) return null
-    // Name the one behind the switch, because it cannot be seen.
+    // Name the ones behind the switch, because they cannot be seen.
     return unsaved.every((kind) => kind === mode)
       ? 'Your latest changes are not saved.'
-      : `Your ${unsaved.join(' and ')} ${unsaved.length > 1 ? 'have' : 'has'} changes that are not saved.`
+      : `Your ${list(unsaved)} ${unsaved.length > 1 ? 'have' : 'has'} changes that are not saved.`
   })
 
-  const editor = $derived(mode === 'beam' ? beams : trusses)
+  const editor = $derived(editors[mode])
   const defaultName = (kind: Mode) => `${kind}.${FILE_EXTENSION}`
-  const fileNames = $state<Record<Mode, string>>({ beam: defaultName('beam'), truss: defaultName('truss') })
+  const fileNames = $state<Record<Mode, string>>({
+    beam: defaultName('beam'),
+    truss: defaultName('truss'),
+    frame: defaultName('frame'),
+  })
   let problem = $state('')
 
   function choose(next: Mode) {
@@ -53,7 +65,8 @@
       choose(opened.kind)
       fileNames[opened.kind] = file.name
       if (opened.kind === 'beam') beams.load(opened.beam)
-      else trusses.load(opened.truss)
+      else if (opened.kind === 'truss') trusses.load(opened.truss)
+      else frames.open(opened.frame)
     } catch {
       problem = 'That file could not be read.'
     }
@@ -65,13 +78,15 @@
     const kind = mode
     const { beam } = beams
     const { truss } = trusses
+    const { frame } = frames
     try {
-      const contents = kind === 'beam' ? toFile(beam) : trussToFile(truss)
+      const contents = kind === 'beam' ? toFile(beam) : kind === 'truss' ? trussToFile(truss) : frameToFile(frame)
       const name = await saveTextFile({ name: fileNames[kind], contents })
       if (name === null) return
       fileNames[kind] = name
       if (kind === 'beam') beams.markSafe(beam)
-      else trusses.markSafe(truss)
+      else if (kind === 'truss') trusses.markSafe(truss)
+      else frames.markSafe(frame)
     } catch {
       problem = 'The file could not be saved. Try another folder.'
     }
@@ -89,10 +104,18 @@
     trusses.load(truss)
   }
 
+  function startFrame(frame: Frame) {
+    problem = ''
+    fileNames.frame = defaultName('frame')
+    frames.load(frame)
+  }
+
   function removeSelected() {
     if (mode === 'beam') {
       if (beams.selected) beams.remove(beams.selected)
-    } else if (trusses.selected) trusses.remove(trusses.selected)
+    } else if (mode === 'truss') {
+      if (trusses.selected) trusses.remove(trusses.selected)
+    } else if (frames.selected) frames.remove(frames.selected)
   }
 
   function keydown(event: KeyboardEvent) {
@@ -117,11 +140,14 @@
   <div class="mode" role="group" aria-label="What to analyse">
     <button aria-pressed={mode === 'beam'} onclick={() => choose('beam')}>Beam</button>
     <button aria-pressed={mode === 'truss'} onclick={() => choose('truss')}>Truss</button>
+    <button aria-pressed={mode === 'frame'} onclick={() => choose('frame')}>Frame</button>
   </div>
   {#if mode === 'beam'}
     <button onclick={() => startBeam(emptyBeam())}>New beam</button>
-  {:else}
+  {:else if mode === 'truss'}
     <button onclick={() => startTruss(emptyTruss())}>New truss</button>
+  {:else}
+    <button onclick={() => startFrame(emptyFrame())}>New frame</button>
   {/if}
   <button onclick={open}>Open</button>
   <button onclick={save}>Save</button>
@@ -132,8 +158,10 @@
 
 {#if mode === 'beam'}
   <BeamWorkspace editor={beams} onpick={startBeam} {problem} ondismiss={() => (problem = '')} />
-{:else}
+{:else if mode === 'truss'}
   <TrussWorkspace editor={trusses} onpick={startTruss} {problem} ondismiss={() => (problem = '')} />
+{:else}
+  <FrameWorkspace editor={frames} onpick={startFrame} {problem} ondismiss={() => (problem = '')} />
 {/if}
 
 <footer>An educational tool for learning and checking coursework. Do not use it to certify construction.</footer>

@@ -1,6 +1,6 @@
 # S.T.R.U.T.
 
-Structural Toolkit for Review, Understanding and Testing: a lightweight, open-source, offline beam and truss analysis app for civil engineering students.
+Structural Toolkit for Review, Understanding and Testing: a lightweight, open-source, offline app for beams, trusses and 2D frames. For civil engineering students, and for practising structural engineers with simple frames such as pipe racks and conveyor supports.
 
 > **For learning only.** S.T.R.U.T. is an educational tool for understanding and checking coursework. Do not use it to design or certify anything that will be built.
 
@@ -8,9 +8,11 @@ Structural Toolkit for Review, Understanding and Testing: a lightweight, open-so
 
 ![A Pratt truss with each member's force, marked tension or compression](docs/screenshots/12-truss-forces.png)
 
+![A pipe rack bent with its bending moment diagram drawn on the tension side](docs/screenshots/19-frame-pipe-rack-moment.png)
+
 ## What it does
 
-Choose **Beam** or **Truss** at the top of the screen.
+Choose **Beam**, **Truss** or **Frame** at the top of the screen.
 
 ### Beams
 
@@ -30,7 +32,20 @@ Choose **Beam** or **Truss** at the top of the screen.
 - The deflected shape, scaled up so you can see it
 - **Show me how**: the method of joints, one joint at a time. The stiffness method takes over for indeterminate trusses, or when no joint has few enough unknowns
 
-### Both
+### Frames
+
+- Rigid-jointed 2D frames, with members at any angle
+- Pin, roller and fixed supports
+- Hinges at either end of any member
+- Joint forces and moments, and point and uniform loads on members
+- Named load cases, and combinations with factors you type. No code factors are built in
+- E, A and I for each member group
+- Axial force, shear, bending moment and deflected shape, with values on hover and the largest values listed
+- **Show me how**: the stiffness method, step by step
+
+Frames leave out design checks, a section library, 3D, self-weight, P-delta and dynamics. Self-weight has to be entered as a load.
+
+### All three
 
 - Solved examples, undo and redo, and saving to `.civ` files
 - A warning before you close with unsaved work
@@ -53,7 +68,16 @@ For a truss:
 3. Choose **Pin** and **Roller** to add supports, and **Load** to add a load. Click a joint for each.
 4. Read the forces, or press **Show me how**. Choose **Move** to drag joints, or type exact values in the list.
 
-E starts at 200 GPa. I starts at 1 × 10⁻⁴ m⁴ for beams, and the member area A at 1000 mm² for trusses. Change them under **Advanced**.
+For a frame:
+
+1. Start from a solved example, or press **New frame**. Choose **Joint** and click the grid to add joints.
+2. Choose **Member**, then click two joints to connect them.
+3. Choose **Pin**, **Roller** or **Fixed**, then click a joint to support it.
+4. Under **Loading**, pick the load case on screen. Choose **Load**, then click a joint or a member. Type exact values in the list.
+5. To combine cases, press **Add combination** under **Loading** and type a factor for each case.
+6. Read the results, or press **Show me how**. Choose **Axial**, **Shear**, **Moment** or **Deflected** to pick a diagram. Tick **Hinge at** an end in the member's entry in the list to release it.
+
+E starts at 200 GPa. I starts at 1 × 10⁻⁴ m⁴ for beams, and the member area A at 1000 mm² for trusses. Change them under **Advanced**. A new frame's member group starts at E 200 GPa, A 0.01 m² and I 1 × 10⁻⁴ m⁴, and its E, A and I are also under **Advanced**.
 
 ### Signs and units
 
@@ -66,8 +90,10 @@ E starts at 200 GPa. I starts at 1 × 10⁻⁴ m⁴ for beams, and the member ar
 | Bending moment | kN·m | Sagging |
 | Horizontal loads and reactions | kN | To the right |
 | Member force | kN | Tension |
+| Frame member shear | kN | Force on the part already passed acts towards the member's upper side (its left side if vertical) |
+| Frame member moment | kN·m | Tension on the underside (the right side if vertical) |
 
-The bending moment diagram is drawn on the tension side, so sagging plots below the beam.
+The bending moment diagram is drawn on the tension side, so sagging plots below the beam. Frame members are read from their left end, or from the bottom if vertical, whichever way they were drawn.
 
 ## Running and building
 
@@ -142,7 +168,7 @@ This checks the solver against hand-calculated answers, along with editing, file
 - `src-tauri/`: the desktop app
 - `tests/`: verification
 
-[SPEC.md](SPEC.md) sets the scope for beams and [SPEC-2A.md](SPEC-2A.md) for trusses, and [DECISIONS.md](DECISIONS.md) records choices made along the way.
+[SPEC.md](SPEC.md) sets the scope for beams, [SPEC-2A.md](SPEC-2A.md) for trusses and [SPEC-FRAMES.md](SPEC-FRAMES.md) for 2D frames, and [DECISIONS.md](DECISIONS.md) records choices made along the way.
 
 ## Licence
 

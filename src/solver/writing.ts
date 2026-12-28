@@ -39,3 +39,9 @@ export function after(unknown: string, terms: Term[]): string {
   if (known === '0') return unknown
   return known.startsWith('−') ? `${unknown} − ${known.slice(1)}` : `${unknown} + ${known}`
 }
+
+/** A cos or sin to three decimals. */
+export const ratio = (value: number) => {
+  const size = String(Number(Math.abs(value).toFixed(3)))
+  return value < 0 && size !== '0' ? `−${size}` : size
+}
