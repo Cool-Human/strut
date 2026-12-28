@@ -11,6 +11,13 @@ interface Ends {
   to: string
 }
 
+/** No structure is this big, and sizes far beyond it are lost in rounding. */
+const FARTHEST = 1e5
+export const TOO_LARGE = 'This is too large. Keep everything within 100 km.'
+
+/** Whether a place is over 100 km from the origin. One that is no number is left to other checks. */
+export const isTooFar = (x: number, y = 0) => Number.isFinite(x) && Number.isFinite(y) && Math.hypot(x, y) > FARTHEST
+
 export function direction(from: Point, to: Point): { length: number; cos: number; sin: number } {
   const length = Math.hypot(to.x - from.x, to.y - from.y)
   return { length, cos: (to.x - from.x) / length, sin: (to.y - from.y) / length }

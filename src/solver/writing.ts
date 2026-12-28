@@ -4,7 +4,8 @@ import { format } from './format'
 
 export type WorkingBlock =
   | { kind: 'text'; text: string }
-  | { kind: 'equation'; text: string }
+  /** `plain` text holds a typed name, where an underscore is only an underscore. */
+  | { kind: 'equation'; text: string; plain?: boolean }
   | { kind: 'table'; caption: string; columns: string[]; rows: { name: string; cells: string[] }[] }
 
 export interface WorkingStep {

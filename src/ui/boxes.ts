@@ -25,6 +25,8 @@ export class Boxes<T> {
   }
 
   #each(left: number, right: number, top: number, bottom: number, visit: (key: number) => boolean): boolean {
+    // Nothing this far off the screen is seen, and counting cells out there never ends.
+    if (![left, right, top, bottom].every((px) => Math.abs(px) < 1e9)) return false
     const last = Math.floor(right / this.across)
     const end = Math.floor(bottom / this.down)
     for (let i = Math.floor(left / this.across); i <= last; i++) {

@@ -73,6 +73,7 @@
   }
   p {
     margin: 0 0 6px;
+    overflow-wrap: anywhere;
   }
   dl {
     display: grid;

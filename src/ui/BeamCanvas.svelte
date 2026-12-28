@@ -93,7 +93,8 @@
     hitTest(editor.beam, layout, event.offsetX, event.offsetY, editor.selected)
 
   function press(event: PointerEvent) {
-    if (event.button !== 0) return
+    // A second finger must not take hold of another item mid-drag.
+    if (event.button !== 0 || !event.isPrimary) return
     const handle = find(event)
     editor.settle()
     editor.select(handle && { kind: handle.kind, index: handle.index })
@@ -104,6 +105,9 @@
   }
 
   function move(event: PointerEvent) {
+    if (!event.isPrimary) return
+    // Deleted or undone mid-drag, its place in the list may now be another item's.
+    if (grabbed && !(editor.selected?.kind === grabbed.kind && editor.selected.index === grabbed.index)) grabbed = null
     if (!grabbed) {
       over = find(event)
       hover = over ? null : readingPosition(event.offsetX)
@@ -114,7 +118,8 @@
     if (JSON.stringify(next) !== JSON.stringify(editor.beam)) editor.change(next, 'drag')
   }
 
-  function release() {
+  function release(event: PointerEvent) {
+    if (!event.isPrimary) return
     grabbed = null
     editor.settle()
   }

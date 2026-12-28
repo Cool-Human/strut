@@ -14,6 +14,17 @@ export const FAILED: Problem = {
   message: 'This could not be solved. Check for very large or very small values.',
 }
 
+/** Whether every number anywhere in a solution is finite. */
+export function allFinite(value: unknown): boolean {
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (Array.isArray(value)) return value.every(allFinite)
+  if (typeof value === 'object' && value !== null) return Object.values(value).every(allFinite)
+  return true
+}
+
+/** Movements are shown in mm, which must be finite too. */
+export const showsInMm = (metres: number) => Number.isFinite(metres * 1000)
+
 /** Runs a job here and now. A problem found while preparing passes through. */
 export function solveJob<R>(job: Problem | Job<R>): R | Problem {
   if (!('input' in job)) return job

@@ -12,7 +12,8 @@
   /** Members of one kind that share the largest force. */
   function largest(kind: 'tension' | 'compression') {
     const size = (bar: SolvedBar) => (forceKind(bar.force) === kind ? Math.abs(bar.force) : 0)
-    const most = Math.max(...solution.members.map(size))
+    // Not Math.max(...), which runs out of stack on a very large truss.
+    const most = solution.members.reduce((most, bar) => Math.max(most, size(bar)), 0)
     if (most === 0) return null
     const bars = solution.members.filter((bar) => size(bar) > most * (1 - 1e-9))
     const names = bars.slice(0, LISTED).map((bar) => bar.from + bar.to).join(', ')

@@ -19,12 +19,21 @@ export interface View {
 /** Space kept around the drawing for supports, loads and labels, in pixels. */
 const EDGE = { side: 95, top: 100, bottom: 155 }
 
+/**
+ * Joints over 100 km out are too far to be solved, and fitting the view to them
+ * would hide the rest, or leave no numbers to draw with.
+ */
+const isDrawable = ({ x, y }: Point) => Math.hypot(x, y) <= 1e5
+
 /** Centres the joints and makes them as large as fits, below `top` pixels. */
 export function fitView(truss: Pick<Sketch, 'joints'>, width: number, height: number, top = EDGE.top): View {
-  const isEmpty = truss.joints.length === 0
-  const xs = isEmpty ? [0, 8] : truss.joints.map((joint) => joint.x)
-  const ys = isEmpty ? [0, 4] : truss.joints.map((joint) => joint.y)
-  const [left, right, bottom, highest] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+  let [left, right, bottom, highest] = [Infinity, -Infinity, Infinity, -Infinity]
+  // Not Math.min(...), which runs out of stack on a very large structure.
+  for (const { x, y } of truss.joints.filter(isDrawable)) {
+    ;[left, right] = [Math.min(left, x), Math.max(right, x)]
+    ;[bottom, highest] = [Math.min(bottom, y), Math.max(highest, y)]
+  }
+  if (left > right) [left, right, bottom, highest] = [0, 8, 0, 4]
   // A single joint or a flat truss still gets some room to draw in.
   const scale = Math.min(
     Math.max(width - 2 * EDGE.side, 50) / Math.max(right - left, 5),
@@ -74,7 +83,7 @@ export const isZoomedOut = (sketch: Sketch, scale: number) => typicalPx(sketch, 
 /** Keeps the view still while editing, unless the truss no longer suits it. */
 export function keepOrFit(view: View, truss: Sketch, top = EDGE.top): View {
   const fitted = fitView(truss, view.width, view.height, top)
-  const isInside = truss.joints.every((joint) => {
+  const isInside = truss.joints.filter(isDrawable).every((joint) => {
     const { x, y } = view.toPx(joint)
     return x > 45 && x < view.width - 45 && y > top - 40 && y < view.height - 140
   })

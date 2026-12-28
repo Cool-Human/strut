@@ -1,4 +1,4 @@
-import { FAILED, held, pack, POINT, readOutput, solveJob, UNIFORM, type Job } from './job'
+import { allFinite, FAILED, held, pack, POINT, readOutput, showsInMm, solveJob, UNIFORM, type Job } from './job'
 import type {
   Frame,
   FrameBar,
@@ -11,7 +11,8 @@ import type {
   MemberGroup,
   SolvedFrameBar,
 } from './frameTypes'
-import { checkLayout, direction, list } from './layout'
+import { evaluate } from './diagrams'
+import { checkLayout, direction, isTooFar, list, TOO_LARGE } from './layout'
 import type { Problem } from './types'
 
 /** The loads on one member, resolved along it and to its left. */
@@ -44,7 +45,10 @@ export const solveFrame = (frame: Frame, choice: LoadChoice): FrameResult => sol
 /** Checks a frame and packs it for the engine, or says why it cannot be solved. */
 export function prepareFrame(frame: Frame, choice: LoadChoice): Problem | Job<FrameResult> {
   const { joints, members, groups } = frame
+  if (joints.some(({ x, y }) => isTooFar(x, y))) return invalid(TOO_LARGE)
   const loads = chosenLoads(frame, choice)
+  // A factor can take a sound load past the largest number there is.
+  if (choice.kind === 'combination' && !allFinite(loads) && allFinite(frame.cases)) return FAILED
   const layout = checkLayout(joints, members)
   if (layout) return invalid(layout)
   const badGroup = checkGroups(members, groups)
@@ -118,7 +122,7 @@ export function prepareFrame(frame: Frame, choice: LoadChoice): Problem | Job<Fr
         ? [{ joint: name, type: support, right: held3[3 * n]!, up: held3[3 * n + 1]!, moment: held3[3 * n + 2]! }]
         : [],
     )
-    return {
+    const result: FrameResult = {
       ok: true,
       members: solvedBars,
       reactions,
@@ -129,8 +133,25 @@ export function prepareFrame(frame: Frame, choice: LoadChoice): Problem | Job<Fr
       loads,
       stiffness: { free, load: Array.from(solved.loads), matrix: solved.matrix },
     }
+    return isShowable(result) ? result : FAILED
   }
   return { input, finish }
+}
+
+/** The diagrams work values out from the stretches, so those must be finite as well. */
+function isShowable(result: Extract<FrameResult, { ok: true }>): boolean {
+  return (
+    allFinite({ ...result, movements: result.movements.map(({ right, up, turn }) => [right, up, turn ?? 0]) }) &&
+    result.movements.every(({ right, up }) => showsInMm(right) && showsInMm(up)) &&
+    result.members.every(({ segments, EI }) =>
+      segments.every((segment) =>
+        [segment.x0, (segment.x0 + segment.x1) / 2, segment.x1].every((x) => {
+          const { V, M, y } = evaluate(segment, x, EI)
+          return Number.isFinite(V) && Number.isFinite(M) && showsInMm(y)
+        }),
+      ),
+    )
+  )
 }
 
 const invalid = (message: string): Problem => ({ ok: false, kind: 'invalid', message })

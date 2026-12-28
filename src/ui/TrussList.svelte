@@ -110,7 +110,8 @@
   {#if truss.members.length === 0}
     <p class="hint">None yet. Choose Member, then click two joints.</p>
   {/if}
-  {#each members as { item: { from, to } } (`${from} ${to}`)}
+  <!-- A file can connect two joints twice, so the key needs the place too. -->
+  {#each members as { item: { from, to }, index } (`${from} ${to} ${index}`)}
     <div class={['item', { open: isMember(from, to) }]}>
       <button class="row" aria-expanded={isMember(from, to)} onclick={() => toggle({ kind: 'member', from, to }, isMember(from, to))}>
         <strong>{from}{to}</strong>

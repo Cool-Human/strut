@@ -154,7 +154,9 @@ export function setJointPlace(frame: Frame, name: string, changes: Partial<Point
 
 /** Moves a joint, unless another one is already there. */
 export function moveJoint(frame: Frame, name: string, to: Point): Frame {
-  return jointAt(frame, to) ? frame : setJointPlace(frame, name, { x: to.x, y: to.y })
+  // A joint deleted or undone mid-drag must not count as a change, which would lose redo.
+  if (!jointNamed(frame, name) || jointAt(frame, to)) return frame
+  return setJointPlace(frame, name, { x: to.x, y: to.y })
 }
 
 export const setSupport = (frame: Frame, name: string, support: FrameSupport | null): Frame => ({

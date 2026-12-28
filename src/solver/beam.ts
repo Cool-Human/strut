@@ -1,5 +1,6 @@
 import { findExtremes } from './diagrams'
-import { FAILED, held, MOMENT, pack, POINT, readOutput, UNIFORM, type Job } from './job'
+import { allFinite, FAILED, held, MOMENT, pack, POINT, readOutput, showsInMm, UNIFORM, type Job } from './job'
+import { isTooFar, TOO_LARGE } from './layout'
 import type {
   Beam,
   Load,
@@ -27,6 +28,8 @@ export function findInvalid(beam: Beam): Problem | null {
   const invalid = (message: string): Problem => ({ ok: false, kind: 'invalid', message })
   const { length, E, I, supports, loads } = beam
 
+  // Before anything else about size, which means little on such a beam.
+  if (isTooFar(length) || supports.some((s) => isTooFar(s.x))) return invalid(TOO_LARGE)
   if (!(Number.isFinite(length) && length > 0)) return invalid('The beam needs a length greater than zero.')
   if (!(Number.isFinite(E) && E > 0)) return invalid('E must be greater than zero.')
   if (!(Number.isFinite(I) && I > 0)) return invalid('I must be greater than zero.')
@@ -156,7 +159,7 @@ export function prepareBeam(beam: Beam): Problem | Job<Result> {
     }
     const reactions = reactionsOf(beam, model, solved.reactions)
     const segments = segmentsOf(beam, model, solved)
-    return {
+    const result: Result = {
       ok: true,
       reactions,
       segments,
@@ -172,6 +175,8 @@ export function prepareBeam(beam: Beam): Problem | Job<Result> {
         matrix: solved.matrix,
       },
     }
+    const isShowable = allFinite(result) && showsInMm(result.extremes.deflection.value) && result.displacements.every(showsInMm)
+    return isShowable ? result : FAILED
   }
   return { input, finish }
 }

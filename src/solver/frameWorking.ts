@@ -85,7 +85,7 @@ function loadStep({ cases, combinations }: Frame, index: number): WorkingStep {
   return {
     title: 'The loads',
     blocks: written
-      ? [equation(written), text('Each load is multiplied by its factor before solving.')]
+      ? [{ ...equation(written), ...(written.includes('_') && { plain: true }) }, text('Each load is multiplied by its factor before solving.')]
       : [text('Every factor is zero, so there are no loads.')],
   }
 }

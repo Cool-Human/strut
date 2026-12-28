@@ -121,7 +121,9 @@ function drawLargestValues(
       spots: (width) => [spot(x, y + way * (JOINT_RADIUS + 14 + row * 16), width)],
     }))
   })
-  const inTheWay = selected?.kind === 'joint' ? [at.get(selected.name)!] : []
+  // A joint added a moment ago is selected before the truss on screen has it.
+  const chosen = selected?.kind === 'joint' ? at.get(selected.name) : undefined
+  const inTheWay = chosen ? [chosen] : []
   writeLabels(
     ctx,
     view,
@@ -138,10 +140,13 @@ export function drawPending(ctx: Context, from: Point, to: Point) {
   ctx.setLineDash([])
 }
 
+/** The grid, then 1, 2, 5, 10, 20… m, enough for the farthest a view reaches. */
+const STEPS = [GRID, ...Array.from({ length: 8 }, (_, power) => [1, 2, 5].map((n) => n * 10 ** power)).flat()]
+
 /** Grid lines, thinned out when they would be too close, with distances. */
 export function drawGrid(ctx: Context, view: View) {
-  const step = [GRID, 1, 2, 5, 10, 20, 50].find((metres) => metres * view.scale >= 16) ?? 100
-  const label = [1, 2, 5, 10, 20, 50].find((metres) => metres >= step && metres * view.scale >= 55) ?? 100
+  const step = STEPS.find((metres) => metres * view.scale >= 16) ?? STEPS.at(-1)!
+  const label = STEPS.find((metres) => metres >= Math.max(step, 1) && metres * view.scale >= 55) ?? STEPS.at(-1)!
   const from = view.toMetres({ x: 0, y: view.height })
   const to = view.toMetres({ x: view.width, y: 0 })
 

@@ -112,11 +112,12 @@ for (const kind of kinds) {
             const canvas = document.querySelector('canvas')
             const at = canvas.getBoundingClientRect()
             canvas.dispatchEvent(
-              new PointerEvent('pointermove', { clientX: at.x + x, clientY: at.y + y, bubbles: true, pointerId: 1 }),
+              new PointerEvent('pointermove', { clientX: at.x + x, clientY: at.y + y, bubbles: true, pointerId: 1, isPrimary: true }),
             )
           }
         }, to)
-        note('drag step', await page.evaluate(timed, { act: 'drag', until: 'results' }))
+        const stalled = new Promise((_, reject) => setTimeout(() => reject(new Error('no new answer after 60 s of dragging')), 60000).unref())
+        note('drag step', await Promise.race([page.evaluate(timed, { act: 'drag', until: 'results' }), stalled]))
         await page.mouse.move(box.x + to.x, box.y + to.y)
         await page.mouse.up()
         // Letting go solves once more. Let that finish before timing anything else.
@@ -127,7 +128,7 @@ for (const kind of kinds) {
         window.hover = () =>
           document
             .querySelector('canvas')
-            .dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, bubbles: true, pointerId: 1 }))
+            .dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, bubbles: true, pointerId: 1, isPrimary: true }))
       }, { x: box.x + box.width / 2, y: box.y + box.height / 2 })
       await page.evaluate(timed, { act: 'hover', until: 'frame' })
       note('hover', await page.evaluate(timed, { act: 'hover', until: 'frame' }))

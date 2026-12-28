@@ -105,6 +105,9 @@
   }
   .chosen {
     display: grid;
+    /* A long name wraps instead of widening the panel. */
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
     gap: 8px;
     margin: 8px 0;
     padding: 10px;

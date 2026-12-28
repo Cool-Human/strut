@@ -16,7 +16,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test:browser": "node tests/browser/app.mjs && node tests/browser/truss.mjs && node tests/browser/frame.mjs",
+    "test:browser": "node tests/browser/app.mjs && node tests/browser/truss.mjs && node tests/browser/frame.mjs && node tests/browser/robust.mjs",
     "tauri": "tauri",
     "bench": "node --import ./bench/ts.mjs bench/solve.ts"
   },

@@ -127,7 +127,8 @@
   const pointOf = (event: PointerEvent): Point => ({ x: event.offsetX, y: event.offsetY })
 
   function press(event: PointerEvent) {
-    if (event.button !== 0) return
+    // A second finger must not take hold of another joint mid-drag.
+    if (event.button !== 0 || !event.isPrimary) return
     const part = partAt(layout, view, pointOf(event))
     const joint = part?.kind === 'joint' ? part.name : null
     edits.settle()
@@ -152,12 +153,14 @@
   }
 
   function move(event: PointerEvent) {
+    if (!event.isPrimary) return
     pointer = pointOf(event)
     if (grabbed === null) return
     edits.moveJoint(grabbed, snapPoint(view.toMetres(pointer)))
   }
 
   function release(event: PointerEvent) {
+    if (!event.isPrimary) return
     // Dragging from one joint to another also connects them.
     if (tool === 'member' && from) {
       const part = partAt(layout, view, pointOf(event))
@@ -260,6 +263,15 @@
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+  /* A long name is cut short, or it would cover the drawing. */
+  .stage :global(.legend span) {
+    min-width: 0;
+  }
+  .stage :global(.legend strong) {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .stage :global(.legend label) {
     pointer-events: auto;
