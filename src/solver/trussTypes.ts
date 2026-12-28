@@ -2,7 +2,7 @@
 // Signs: loads are positive to the right and downward; reactions and movements
 // are positive to the right and upward; member tension is positive.
 
-import type { Problem } from './types'
+import type { Problem, StiffnessWorking } from './types'
 
 /** What the user edits: joints on a plane, joined by straight members. */
 export interface Truss {
@@ -51,14 +51,6 @@ export interface JointReaction {
   up: number
 }
 
-export interface TrussStiffness {
-  /** Degrees of freedom are [right, up] for each joint in turn. */
-  K: number[][]
-  F: number[]
-  /** Indices of the unrestrained degrees of freedom. */
-  free: number[]
-}
-
 export interface TrussSolution {
   ok: true
   /** In the same order as the truss's members. */
@@ -70,7 +62,8 @@ export interface TrussSolution {
   isDeterminate: boolean
   /** kN */
   EA: number
-  stiffness: TrussStiffness
+  /** Degrees of freedom are [right, up] for each joint in turn. */
+  stiffness: StiffnessWorking
 }
 
 export type TrussResult = TrussSolution | Problem

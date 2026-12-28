@@ -6,5 +6,6 @@ export default defineConfig({
   base: './',
   plugins: [svelte()],
   server: { port: 5173, strictPort: true },
-  test: { include: ['tests/**/*.test.ts'] },
+  worker: { format: 'es' },
+  test: { include: ['tests/**/*.test.ts'], setupFiles: ['tests/setup.ts'] },
 })

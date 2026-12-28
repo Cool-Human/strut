@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Joint, SolvedBar, TrussSolution } from '../solver'
   import { format } from '../solver/format'
+  import { LISTED, shortlist, showing } from './shortlist'
   import { forceKind, forceLabel, movement } from './trussForces'
 
   let { solution, joints }: { solution: TrussSolution; joints: Joint[] } = $props()
@@ -14,7 +15,9 @@
     const most = Math.max(...solution.members.map(size))
     if (most === 0) return null
     const bars = solution.members.filter((bar) => size(bar) > most * (1 - 1e-9))
-    return { force: bars[0]!.force, names: bars.map((bar) => bar.from + bar.to).join(', ') }
+    const names = bars.slice(0, LISTED).map((bar) => bar.from + bar.to).join(', ')
+    const left = bars.length - LISTED
+    return { force: bars[0]!.force, names: left > 0 ? `${names} and ${format(left)} more` : names }
   }
   const peaks = $derived(
     [
@@ -32,13 +35,14 @@
 <section aria-label="Results">
   <h2>Results</h2>
   <dl>
-    {#each solution.reactions as reaction (reaction.joint)}
+    {#each shortlist(solution.reactions) as { item: reaction } (reaction.joint)}
       <dt>Reaction at {reaction.joint} ({reaction.type})</dt>
       <dd>
         {upward(reaction.up)}
         {#if reaction.type === 'pin'}<br />{across(reaction.right)}{/if}
       </dd>
     {/each}
+    {#if solution.reactions.length > LISTED}<dt class="more">{showing(solution.reactions.length)}</dt>{/if}
     {#each peaks as peak (peak.name)}
       <dt>{peak.name}</dt>
       <dd>{forceLabel(peak.force, ' kN')}<br /><small>{peak.names}</small></dd>
@@ -51,6 +55,9 @@
 </section>
 
 <style>
+  .more {
+    grid-column: 1 / -1;
+  }
   dl {
     display: grid;
     grid-template-columns: 1fr auto;

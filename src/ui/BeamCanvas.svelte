@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { drawDiagrams, keyPositions } from './diagrams'
+  import { isBeamCrowded } from './crowding'
+  import { drawDiagrams, drawHoverLine, drawHoverValues, keyPositions } from './diagrams'
   import { drawBeam } from './draw'
-  import { dragTo, type Handle } from './edits'
+  import { dragTo, itemAt, type Handle } from './edits'
   import type { Editor } from './editor.svelte'
   import { hitTest, layoutFor } from './layout'
 
@@ -15,31 +16,77 @@
   /** Where the pointer is along the beam, in metres. */
   let hover = $state<number | null>(null)
 
+  // Pointers act on the beam as it is now. What is drawn is the last beam to
+  // have its result, which can be a moment behind.
   const layout = $derived(layoutFor(editor.beam, width, height))
+  const shown = $derived(editor.shown)
+  const solution = $derived(shown.result?.ok ? shown.result : null)
+  const drawLayout = $derived(shown.project === editor.beam ? layout : layoutFor(shown.project, width, height))
   const cursor = $derived(
     !(grabbed ?? over) ? 'default' : (grabbed ?? over)!.part !== 'whole' ? 'ew-resize' : grabbed ? 'grabbing' : 'grab',
   )
 
-  $effect(() => {
-    if (width === 0 || height === 0) return
-    const ratio = window.devicePixelRatio || 1
-    canvas.width = Math.round(width * ratio)
-    canvas.height = Math.round(height * ratio)
-    const ctx = canvas.getContext('2d')!
+  // The beam, its diagrams and their labels are drawn off screen and kept, so
+  // that moving the pointer only copies them and draws the values read.
+  const beamLayer = document.createElement('canvas')
+  const diagramLayer = document.createElement('canvas')
+  const labelLayer = document.createElement('canvas')
+
+  function fresh(layer: HTMLCanvasElement, ratio: number) {
+    layer.width = Math.round(width * ratio)
+    layer.height = Math.round(height * ratio)
+    const ctx = layer.getContext('2d')!
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
-    ctx.clearRect(0, 0, width, height)
-    drawBeam(ctx, editor.beam, editor.result, layout, editor.selected)
-    if (editor.result.ok) drawDiagrams(ctx, editor.result, layout, hover)
+    return ctx
+  }
+
+  const drawn = $derived.by(() => {
+    if (width === 0 || height === 0) return null
+    const ratio = window.devicePixelRatio || 1
+    // A newly added item is not on the beam being drawn yet.
+    const selected = editor.selected && itemAt(shown.project, editor.selected) ? editor.selected : null
+    drawBeam(fresh(beamLayer, ratio), shown.project, shown.result, drawLayout, selected)
+    const diagrams = fresh(diagramLayer, ratio)
+    const labels = fresh(labelLayer, ratio)
+    const isCrowded = isBeamCrowded(shown.project, drawLayout.right - drawLayout.left)
+    const plots = solution ? drawDiagrams(diagrams, labels, solution, drawLayout, isCrowded) : []
+    return { ratio, plots }
+  })
+
+  $effect(() => {
+    if (!drawn) return
+    const ctx = canvas.getContext('2d')!
+    if (canvas.width !== beamLayer.width || canvas.height !== beamLayer.height) {
+      canvas.width = beamLayer.width
+      canvas.height = beamLayer.height
+    }
+    const copy = (layer: HTMLCanvasElement) => {
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      ctx.drawImage(layer, 0, 0)
+      ctx.setTransform(drawn.ratio, 0, 0, drawn.ratio, 0, 0)
+    }
+    const reading = solution ? hover : null
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    copy(beamLayer)
+    if (reading !== null) drawHoverLine(ctx, drawLayout, reading)
+    copy(diagramLayer)
+    // Labels give way to the values being read.
+    if (reading === null) copy(labelLayer)
+    else if (solution) drawHoverValues(ctx, drawn.plots, solution, drawLayout, reading)
   })
 
   /** Catches on nearby jumps and peaks, so exact values are easy to read. */
   function readingPosition(px: number): number | null {
-    if (!editor.result.ok || px < layout.left - 12 || px > layout.right + 12) return null
-    const near = keyPositions(editor.result)
-      .map((x) => ({ x, gap: Math.abs(layout.toPx(x) - px) }))
-      .sort((a, b) => a.gap - b.gap)[0]
-    if (near && near.gap <= 7) return near.x
-    return Math.min(Math.max(Number(layout.toX(px).toFixed(2)), 0), editor.beam.length)
+    if (!solution || px < drawLayout.left - 12 || px > drawLayout.right + 12) return null
+    let near: number | null = null
+    let gap = 7
+    for (const x of keyPositions(solution)) {
+      const next = Math.abs(drawLayout.toPx(x) - px)
+      if (next < gap || (near === null && next === gap)) [near, gap] = [x, next]
+    }
+    if (near !== null) return near
+    return Math.min(Math.max(Number(drawLayout.toX(px).toFixed(2)), 0), shown.project.length)
   }
 
   const find = (event: PointerEvent) =>
@@ -88,7 +135,11 @@
     }}
   ></canvas>
   <div class="problem" role="status">
-    {#if !editor.result.ok}<p>{editor.result.message}</p>{/if}
+    {#if !shown.result}
+      {#if editor.waiting}<p>{editor.waiting}</p>{/if}
+    {:else if !shown.result.ok}
+      <p>{shown.result.message}</p>
+    {/if}
   </div>
 </div>
 

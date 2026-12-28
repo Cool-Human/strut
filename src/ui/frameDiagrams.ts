@@ -42,10 +42,10 @@ function turningPoint({ x0, x1, N0, V0, p, w }: FrameSegment, kind: Diagram): nu
 const STEPS = 24
 
 /** The outline of a diagram along a member. A jump is two points at one x. */
-export function samples(member: SolvedFrameBar, kind: Diagram): { x: number; value: number }[] {
+export function samples(member: SolvedFrameBar, kind: Diagram, steps = STEPS): { x: number; value: number }[] {
   return member.segments.flatMap((segment) => {
     const { x0, x1 } = segment
-    const xs = Array.from({ length: STEPS + 1 }, (_, n) => (n === STEPS ? x1 : x0 + ((x1 - x0) * n) / STEPS))
+    const xs = Array.from({ length: steps + 1 }, (_, n) => (n === steps ? x1 : x0 + ((x1 - x0) * n) / steps))
     const turn = turningPoint(segment, kind)
     if (turn !== null) xs.push(turn)
     return xs.sort((a, b) => a - b).map((x) => ({ x, value: valueOn(segment, kind, x, member.EI) }))
@@ -61,7 +61,8 @@ export interface KeyValue {
 
 /** The values worth writing: ends, jumps, load points and moment peaks. */
 export function keyValues(member: SolvedFrameBar, kind: Diagram): KeyValue[] {
-  const all = samples(member, kind)
+  // Ends and turning points are enough to tell what never changes.
+  const all = samples(member, kind, 1)
   const first = all[0]!.value
   // A value that never changes is written once, in the middle.
   if (all.every(({ value }) => isZero(value - first))) return [{ x: member.length / 2, value: first, lean: 0 }]
@@ -94,13 +95,31 @@ export function valueText(kind: Diagram, value: number, unit = false): string {
 /** The height in pixels given to the largest value, from the shortest member that has one. */
 export const diagramHeight = (shortest: number) => Math.max(24, Math.min(60, shortest / 4))
 
+/** The largest value of each diagram, and the shortest member that has one. */
+const sized = new WeakMap<SolvedFrameBar[], Partial<Record<Diagram, { most: number; shortest: number }>>>()
+
+function sizeOf(members: SolvedFrameBar[], kind: Diagram) {
+  const known = sized.get(members) ?? {}
+  sized.set(members, known)
+  let found = known[kind]
+  if (!found) {
+    found = { most: 0, shortest: Infinity }
+    for (const member of members) {
+      // Ends and turning points hold the largest values.
+      const size = samples(member, kind, 1).reduce((most, { value }) => Math.max(most, Math.abs(value)), 0)
+      if (isZero(size)) continue
+      found.most = Math.max(found.most, size)
+      found.shortest = Math.min(found.shortest, member.length)
+    }
+    known[kind] = found
+  }
+  return found
+}
+
 /** Pixels per kN or kN·m, or zero if there is nothing to draw. */
 export function diagramScale(members: SolvedFrameBar[], kind: Diagram, pixelsPerMetre: number): number {
-  const sizes = members.map((member) => Math.max(...samples(member, kind).map(({ value }) => Math.abs(value))))
-  const used = members.filter((_, n) => !isZero(sizes[n]!))
-  if (used.length === 0) return 0
-  const shortest = Math.min(...used.map((member) => member.length)) * pixelsPerMetre
-  return diagramHeight(shortest) / Math.max(...sizes)
+  const { most, shortest } = sizeOf(members, kind)
+  return most === 0 ? 0 : diagramHeight(shortest * pixelsPerMetre) / most
 }
 
 /** How far a point x along the member is from its `from` joint. */
@@ -115,14 +134,29 @@ export function movementAt(member: SolvedFrameBar, x: number): { right: number; 
 }
 
 /** Points along the moved member, close enough together to draw as a curve. */
-export function movedPoints(member: SolvedFrameBar) {
-  const even = Array.from({ length: STEPS }, (_, n) => (member.length * n) / STEPS)
+export function movedPoints(member: SolvedFrameBar, steps = STEPS) {
+  const even = Array.from({ length: steps }, (_, n) => (member.length * n) / steps)
   const xs = [...even, ...member.segments.map((s) => s.x1)].sort((a, b) => a - b)
   return xs.map((x) => ({ x, ...movementAt(member, x) }))
 }
 
-export const largestMovement = ({ members }: FrameSolution) =>
-  Math.max(0, ...members.flatMap((member) => movedPoints(member).map(({ right, up }) => Math.hypot(right, up))))
+const furthest = new WeakMap<FrameSolution, number>()
+
+export function largestMovement(solution: FrameSolution): number {
+  let largest = furthest.get(solution)
+  if (largest === undefined) {
+    // Not Math.max(...), which runs out of stack on a large frame.
+    largest = 0
+    for (const member of solution.members) {
+      for (const { right, up } of movedPoints(member)) largest = Math.max(largest, Math.hypot(right, up))
+    }
+    furthest.set(solution, largest)
+  }
+  return largest
+}
+
+/** Steps along a line `px` pixels long: no closer than a pixel apart. */
+export const stepsFor = (px: number, most: number) => Math.min(most, Math.max(2, Math.ceil(px)))
 
 /** "3.2 mm right, 1.1 mm down", from metres. */
 export function movementText(right: number, up: number): string {

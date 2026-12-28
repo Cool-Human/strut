@@ -5,7 +5,6 @@
     addPointLoad,
     isOn,
     jointLoad,
-    memberLength,
     removeLoad,
     setJointLoad,
     setJointPlace,
@@ -20,7 +19,9 @@
   import { memberValueText, type FrameView } from './frameDiagrams'
   import type { FrameEditor } from './frameEditor.svelte'
   import NumberField from './NumberField.svelte'
+  import { LISTED, shortlist, showingDrawn } from './shortlist'
   import type { Part } from './trussEdits'
+  import { byName } from './trussView'
 
   let { editor, show }: { editor: FrameEditor; show: FrameView } = $props()
 
@@ -28,8 +29,15 @@
   const selected = $derived(editor.selected)
   const caseIndex = $derived(editor.caseIndex)
   const loads = $derived(caseIndex === null ? [] : frame.cases[caseIndex]!.loads)
+  /** The result on screen, and its members by name. */
+  const solved = $derived.by(() => {
+    const { project, result } = editor.shown
+    if (!result?.ok) return null
+    const members = new Map(project.members.map(({ from, to }, n) => [`${from} ${to}`, result.members[n]!]))
+    return { loads: result.loads, members }
+  })
   /** What rows describe: the factored loads while a combination is on screen. */
-  const shown = $derived(editor.result.ok ? totalLoads(editor.result.loads) : loads)
+  const shown = $derived(solved ? totalLoads(solved.loads) : loads)
   const SUPPORT_NAMES: Record<FrameSupport, string> = { pin: 'Pin', roller: 'Roller', fixed: 'Fixed' }
 
   const isJoint = (name: string) => selected?.kind === 'joint' && selected.name === name
@@ -45,8 +53,31 @@
       down && `${format(Math.abs(down))} ${unit} ${down > 0 ? '↓' : '↑'}`,
     ].filter(Boolean)
 
+  /** The loads shown, by joint or by member, so no row searches them all. */
+  const shownOn = $derived.by(() => {
+    const on = new Map<string, typeof shown>()
+    for (const load of shown) {
+      const key = load.type === 'joint' ? load.joint : `${load.from} ${load.to}`
+      const own = on.get(key)
+      if (own) own.push(load)
+      else on.set(key, [load])
+    }
+    return on
+  })
+  const joints = $derived(
+    shortlist(frame.joints, selected?.kind === 'joint' ? frame.joints.findIndex((j) => j.name === selected.name) : -1),
+  )
+  const members = $derived(
+    shortlist(frame.members, selected?.kind === 'member' ? frame.members.findIndex((bar) => isMember(bar.from, bar.to)) : -1),
+  )
+
+  function lengthOf(from: string, to: string): number {
+    const [a, b] = [byName(frame.joints).get(from)!, byName(frame.joints).get(to)!]
+    return Math.hypot(b.x - a.x, b.y - a.y)
+  }
+
   function describeJoint({ name, x, y, support }: FrameJoint): string {
-    const own = shown.flatMap((load) => (load.type === 'joint' && load.joint === name ? [load] : []))
+    const own = (shownOn.get(name) ?? []).flatMap((load) => (load.type === 'joint' ? [load] : []))
     const words = own.flatMap(({ right, down, moment }) => [
       ...forces(right, down, 'kN'),
       moment && `${moment > 0 ? '↺' : '↻'} ${format(Math.abs(moment))} kN·m`,
@@ -54,16 +85,15 @@
     return [`(${format(x)}, ${format(y)})`, support && SUPPORT_NAMES[support], ...words].filter(Boolean).join(', ')
   }
 
-  function describeMember({ from, to, releaseFrom, releaseTo }: FrameBar, index: number): string {
+  function describeMember({ from, to, releaseFrom, releaseTo }: FrameBar): string {
     // With a diagram on screen the row gives that member's largest value.
-    if (editor.result.ok && show !== 'loads' && show !== 'deflected') {
-      return memberValueText(editor.result.members[index]!, show)
-    }
-    const words = shown.flatMap((load) =>
+    const member = solved?.members.get(`${from} ${to}`)
+    if (member && show !== 'loads' && show !== 'deflected') return memberValueText(member, show)
+    const words = (shownOn.get(`${from} ${to}`) ?? []).flatMap((load) =>
       isOn(load, from, to) ? forces(load.right, load.down, load.type === 'uniform' ? 'kN/m' : 'kN') : [],
     )
     const hinges = [releaseFrom && from, releaseTo && to].filter(Boolean)
-    return [`${format(memberLength(frame, from, to))} m`, ...words, hinges.length && `hinge at ${hinges.join(' and ')}`]
+    return [`${format(lengthOf(from, to))} m`, ...words, hinges.length && `hinge at ${hinges.join(' and ')}`]
       .filter(Boolean)
       .join(', ')
   }
@@ -89,7 +119,7 @@
   {#if frame.joints.length === 0}
     <p class="hint">None yet. Choose Joint, then click the grid.</p>
   {/if}
-  {#each frame.joints as joint (joint.name)}
+  {#each joints as { item: joint } (joint.name)}
     <div class={['item', { open: isJoint(joint.name) }]}>
       <button class="row" aria-expanded={isJoint(joint.name)} onclick={() => toggle({ kind: 'joint', name: joint.name }, isJoint(joint.name))}>
         <strong>{joint.name}</strong>
@@ -141,6 +171,7 @@
       {/if}
     </div>
   {/each}
+  {#if frame.joints.length > LISTED}<p class="more">{showingDrawn(frame.joints.length)}</p>{/if}
 </section>
 
 <section aria-label="Members">
@@ -148,16 +179,16 @@
   {#if frame.members.length === 0}
     <p class="hint">None yet. Choose Member, then click two joints.</p>
   {/if}
-  {#each frame.members as member, n (`${member.from} ${member.to}`)}
+  {#each members as { item: member } (`${member.from} ${member.to}`)}
     {const { from, to } = $derived(member)}
     <div class={['item', { open: isMember(from, to) }]}>
       <button class="row" aria-expanded={isMember(from, to)} onclick={() => toggle({ kind: 'member', from, to }, isMember(from, to))}>
         <strong>{from}{to}</strong>
-        <span>{describeMember(member, n)}</span>
+        <span>{describeMember(member)}</span>
       </button>
       {#if isMember(from, to)}
         <div class="fields">
-          <span>{format(memberLength(frame, from, to))} m long</span>
+          <span>{format(lengthOf(from, to))} m long</span>
           {#if frame.groups.length > 1}
             <label class="choice">
               <span>Group</span>
@@ -232,9 +263,14 @@
       {/if}
     </div>
   {/each}
+  {#if frame.members.length > LISTED}<p class="more">{showingDrawn(frame.members.length)}</p>{/if}
 </section>
 
 <style>
+  .more {
+    margin: 4px 0 8px;
+    color: var(--soft);
+  }
   .hint {
     margin: 0;
     color: var(--soft);

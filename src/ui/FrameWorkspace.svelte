@@ -31,7 +31,12 @@
   ]
   let tool = $state<Tool>('move')
   let view = $state<FrameView>('moment')
-  const show = $derived(editor.result.ok ? view : 'loads')
+  // The frame, load choice and result on screen, which match.
+  const solved = $derived.by(() => {
+    const { project, choice, result } = editor.shown
+    return result?.ok ? { frame: project, choice, solution: result } : null
+  })
+  const show = $derived(solved ? view : 'loads')
 
   function choose(name: Tool) {
     tool = name
@@ -40,7 +45,7 @@
   }
 
   // Only worked out while the panel is open.
-  const steps = $derived(editor.result.ok ? explainFrame(editor.frame, editor.choice, editor.result) : [])
+  const steps = $derived(solved ? explainFrame(solved.frame, solved.choice, solved.solution) : [])
 
   // A blank frame starts ready to draw. A finished one starts ready to move.
   $effect.pre(() => {
@@ -51,7 +56,7 @@
   })
 </script>
 
-<Workspace examples={FRAME_EXAMPLES} current={editor.frame} {onpick} {problem} {ondismiss} working={editor.result.ok ? working : null}>
+<Workspace examples={FRAME_EXAMPLES} current={editor.frame} {onpick} {problem} {ondismiss} working={solved ? working : null}>
   {#snippet tools()}
     <div class="tools" role="group" aria-label="Drawing tools">
       {#each TOOLS as [name, label] (name)}
@@ -67,7 +72,7 @@
   {#snippet side()}
     <LoadChoice {editor} />
     <FrameList {editor} {show} />
-    {#if editor.result.ok}<FrameResults {editor} solution={editor.result} />{/if}
+    {#if solved}<FrameResults {...solved} />{/if}
     <details>
       <summary>Advanced</summary>
       <GroupList {editor} />

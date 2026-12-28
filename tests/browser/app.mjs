@@ -46,16 +46,28 @@ async function at(x, length, fromBeam) {
 async function drag(length, from, to, fromBeam) {
   const start = await at(from, length, fromBeam)
   const end = await at(to, length, fromBeam)
+  const before = await results.innerText()
   await page.mouse.move(start.x, start.y)
   await page.mouse.down()
   await page.mouse.move((start.x + end.x) / 2, end.y, { steps: 5 })
-  const midway = await results.innerText()
+  // The solver answers from its own thread, so give it a moment.
+  let midway = before
+  for (let tries = 0; midway === before && tries < 40; tries++) {
+    await page.waitForTimeout(25)
+    midway = await results.innerText()
+  }
   await page.mouse.move(end.x, end.y, { steps: 5 })
   await page.mouse.up()
   return midway
 }
 const has = async (region, ...words) => {
-  const found = (await region.innerText()).replace(/\s+/g, ' ')
+  const read = async () => (await region.innerText()).replace(/\s+/g, ' ')
+  let found = await read()
+  // The solver answers from its own thread, so give it a moment.
+  for (let tries = 0; !words.every((word) => found.includes(word)) && tries < 40; tries++) {
+    await page.waitForTimeout(25)
+    found = await read()
+  }
   for (const word of words) assert.ok(found.includes(word), `expected "${word}" in "${found}"`)
 }
 

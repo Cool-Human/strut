@@ -97,7 +97,13 @@ The bending moment diagram is drawn on the tension side, so sagging plots below 
 
 ## Running and building
 
-You need [Node.js](https://nodejs.org) 22 or newer.
+You need [Node.js](https://nodejs.org) 22 or newer, and [Rust](https://rustup.rs) for the solver. Add its WebAssembly target once:
+
+```bash
+rustup target add wasm32-unknown-unknown
+```
+
+Then:
 
 ```bash
 npm install
@@ -114,7 +120,7 @@ npm run build
 
 ### Desktop app
 
-You also need [Rust and the Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system. To run it:
+You also need the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system. To run it:
 
 ```bash
 npm run tauri dev
@@ -162,7 +168,8 @@ This checks the solver against hand-calculated answers, along with editing, file
 
 ## How it is organised
 
-- `src/solver/`: the direct stiffness solver, diagrams and written working, with no interface code
+- `crates/engine/`: the solver, in Rust
+- `src/solver/`: checks, diagrams and written working, with no interface code
 - `src/ui/`: the canvas and controls
 - `src/io/`: saving and opening files
 - `src-tauri/`: the desktop app

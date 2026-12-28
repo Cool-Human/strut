@@ -1,64 +1,4 @@
-import type { Beam, Extreme, Extremes, Model, PointValues, Reaction, Segment } from './types'
-
-/**
- * Builds shear, moment and deflection as exact polynomials between jumps.
- * Shear and moment come from equilibrium of everything left of the section.
- * Deflection integrates moment, starting afresh from each solved node.
- */
-export function buildSegments(
-  beam: Beam,
-  reactions: Reaction[],
-  model: Model,
-  displacements: number[],
-): Segment[] {
-  // Jumps in shear (upward force) and moment (an anticlockwise moment left of
-  // the section reduces sagging).
-  const jumps: { x: number; V: number; M: number }[] = [
-    ...reactions.map((r) => ({ x: r.x, V: r.force, M: -r.moment })),
-    ...beam.loads.flatMap((load) => {
-      if (load.type === 'point') return [{ x: load.x, V: -load.P, M: 0 }]
-      if (load.type === 'moment') return [{ x: load.x, V: 0, M: -load.M }]
-      return []
-    }),
-  ]
-  const udls = beam.loads.filter((load) => load.type === 'udl')
-  const breaks = [
-    ...model.nodes.map((node) => node.x),
-    ...jumps.map((jump) => jump.x),
-    ...udls.flatMap((load) => [load.start, load.end]),
-  ]
-  const xs = [...new Set(breaks)].sort((a, b) => a - b)
-  const EI = model.members[0]!.EI
-
-  const segments: Segment[] = []
-  let V = 0
-  let M = 0
-  let slope = 0
-  let y = 0
-  xs.slice(0, -1).forEach((x0, n) => {
-    const x1 = xs[n + 1]!
-    for (const jump of jumps) {
-      if (jump.x !== x0) continue
-      V += jump.V
-      M += jump.M
-    }
-    const node = model.nodes.findIndex((candidate) => candidate.x === x0)
-    if (node >= 0) {
-      y = displacements[2 * node]!
-      slope = displacements[2 * node + 1]!
-    }
-    const w = udls.reduce((sum, load) => (load.start <= x0 && load.end >= x1 ? sum + load.w : sum), 0)
-    const segment = { x0, x1, V0: V, M0: M, slope0: slope, y0: y, w }
-    segments.push(segment)
-
-    const end = evaluate(segment, x1, EI)
-    V = end.V
-    M = end.M
-    slope = end.slope
-    y = end.y
-  })
-  return segments
-}
+import type { Extreme, Extremes, PointValues, Segment } from './types'
 
 export function evaluate(segment: Segment, x: number, EI: number): PointValues & { slope: number } {
   const { x0, V0, M0, slope0, y0, w } = segment
@@ -77,8 +17,7 @@ export function valuesAt(segments: Segment[], EI: number, x: number): { left: Po
     const { V, M, y } = evaluate(segment, x, EI)
     return { V, M, y }
   }
-  const before = segments.find((s) => x > s.x0 && x <= s.x1)
-  const after = segments.find((s) => x >= s.x0 && x < s.x1)
+  const { before, after } = segmentsAt(segments, x)
   const left = before && pick(before)
   const right = after && pick(after)
   if (!left && !right) throw new RangeError(`x = ${x} is not on the beam`)
@@ -89,10 +28,35 @@ export function valuesAt(segments: Segment[], EI: number, x: number): { left: Po
   }
 }
 
-export function findExtremes(segments: Segment[], EI: number): Extremes {
+/** The segments ending at or passing x, and starting at or passing x. */
+export function segmentsAt<T extends Segment>(segments: T[], x: number): { before?: T; after?: T } {
+  // Segments join end to end, so halve the list down to the one holding x.
+  let low = 0
+  let high = segments.length - 1
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (x <= segments[middle]!.x1) high = middle
+    else low = middle + 1
+  }
+  const first = segments[low]
+  const next = segments[low + 1]
+  return {
+    before: first && x > first.x0 && x <= first.x1 ? first : undefined,
+    after: [first, next].find((s) => s && x >= s.x0 && x < s.x1),
+  }
+}
+
+/** Ignore rounding noise, so equal peaks report the leftmost one. */
+function pick(points: Extreme[], score: (value: number) => number): Extreme {
+  // Not Math.max(...), which runs out of stack on a very long beam.
+  const noise = 1e-9 * points.reduce((most, p) => Math.max(most, Math.abs(p.value)), 0)
+  return points.reduce((best, p) => (score(p.value) > score(best.value) + noise ? p : best))
+}
+
+/** The largest and smallest shear and moment. */
+export function findForceExtremes(segments: Segment[], EI: number): Omit<Extremes, 'deflection'> {
   const shears: Extreme[] = []
   const moments: Extreme[] = []
-  const deflections: Extreme[] = []
 
   for (const segment of segments) {
     const { x0, x1, V0, w } = segment
@@ -105,21 +69,78 @@ export function findExtremes(segments: Segment[], EI: number): Extremes {
       shears.push({ x, value: at(x).V })
       moments.push({ x, value: at(x).M })
     }
-    for (const x of [x0, x1, ...zeroSlopes(segment, EI)]) deflections.push({ x, value: at(x).y })
   }
 
-  // Ignore rounding noise, so equal peaks report the leftmost one.
-  const pick = (points: Extreme[], score: (value: number) => number) => {
-    const noise = 1e-9 * Math.max(...points.map((p) => Math.abs(p.value)))
-    return points.reduce((best, p) => (score(p.value) > score(best.value) + noise ? p : best))
-  }
   return {
     maxV: pick(shears, (v) => v),
     minV: pick(shears, (v) => -v),
     maxM: pick(moments, (v) => v),
     minM: pick(moments, (v) => -v),
-    deflection: pick(deflections, Math.abs),
   }
+}
+
+export function findExtremes(segments: Segment[], EI: number): Extremes {
+  return { ...findForceExtremes(segments, EI), deflection: largestDeflection(segments, EI) }
+}
+
+/**
+ * How far y + axial may get from zero inside a segment, at most. A curve is no
+ * further from the straight line between its ends than L²/8 times the largest
+ * size of its second derivative. For y that is |M|/EI, and |M| peaks at an end
+ * or where shear is zero. The movement along the member adds p/EA, given as
+ * `axial`, and `endValue` is the larger end of the whole. The last term covers
+ * rounding in the values the bound is compared with.
+ */
+export function movementBound(
+  segment: Segment,
+  EI: number,
+  endValue: number,
+  across = 1,
+  axial = 0,
+  axialSize = 0,
+): number {
+  const { x0, x1, V0, M0, slope0, y0, w } = segment
+  const L = x1 - x0
+  const moment = (s: number) => Math.abs(M0 + V0 * s - (w * s ** 2) / 2)
+  const turn = V0 / w
+  const most = Math.max(moment(0), moment(L), turn > 0 && turn < L ? moment(turn) : 0)
+  const terms =
+    Math.abs(y0) +
+    Math.abs(slope0) * L +
+    (Math.abs(M0) * L ** 2 + Math.abs(V0) * L ** 3 + Math.abs(w) * L ** 4) / EI +
+    axialSize
+  return endValue + (L ** 2 / 8) * ((Math.abs(across) * most) / EI + axial) + 1e-12 * terms
+}
+
+/**
+ * A segment whose bound is this far below a value already reached is not
+ * searched. It is far more than the 1e-9 within which two peaks count as equal,
+ * so what is left out could not have been chosen.
+ */
+export const OUT_OF_REACH = 1 - 1e-6
+
+/** The point that moves furthest up or down, the leftmost of equal ones. */
+function largestDeflection(segments: Segment[], EI: number): Extreme {
+  const y = (segment: Segment, x: number) => evaluate(segment, x, EI).y
+  // The ends and middle of every segment first, to have something to beat.
+  let reached = 0
+  const ends = segments.map((segment) => {
+    const { x0, x1 } = segment
+    const [a, b] = [y(segment, x0), y(segment, x1)]
+    reached = Math.max(reached, Math.abs(a), Math.abs(b), Math.abs(y(segment, (x0 + x1) / 2)))
+    return [a, b] as const
+  })
+
+  const points: Extreme[] = []
+  segments.forEach((segment, n) => {
+    const [a, b] = ends[n]!
+    points.push({ x: segment.x0, value: a }, { x: segment.x1, value: b })
+    const bound = movementBound(segment, EI, Math.max(Math.abs(a), Math.abs(b)))
+    // Written this way round so that a bound which is not a number searches.
+    if (bound < reached * OUT_OF_REACH) return
+    for (const x of zeroSlopes(segment, EI)) points.push({ x, value: y(segment, x) })
+  })
+  return pick(points, Math.abs)
 }
 
 /**
@@ -148,7 +169,7 @@ function zeroSlopes(segment: Segment, EI: number): number[] {
   })
 }
 
-function quadraticRoots(a: number, b: number, c: number): number[] {
+export function quadraticRoots(a: number, b: number, c: number): number[] {
   if (a === 0) return b === 0 ? [] : [-c / b]
   const d = b * b - 4 * a * c
   if (d < 0) return []

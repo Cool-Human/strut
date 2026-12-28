@@ -171,3 +171,44 @@ Where the spec left room, the simplest reasonable option was chosen.
 - **A file with a mistake the app can explain still opens.** For example, a load placed
   past the end of its member. The app says what is wrong when it solves the frame.
 - **A frame file opens on its first combination**, or its first case if it has none.
+
+# Speed
+
+- **Long lists show their first 100 items**, with a count of the rest. Clicking a joint or
+  member on the drawing opens it in the list, wherever it is.
+- **"Show me how" writes out the first 40 of anything repeated**, then says how many
+  follow in the same way. Stiffness tables stop at 30 free movements, or 12 for frames.
+- **The structure is drawn once and kept.** Moving the pointer copies it and draws only
+  what follows the pointer.
+- **One Rust engine solves beams, trusses and frames**, as one model with hinges and
+  held directions. TypeScript keeps the checks, names and words.
+- **The engine uses sparse Cholesky with node reordering, then corrects the answer
+  against the members themselves** in double-length arithmetic. Results are good to
+  nearly full precision even when axial stiffness is far larger than bending.
+- **It runs in a worker.** The screen always shows a structure with its own answer. If an
+  answer takes over 150 ms the numbers go and it says "Solving…". A drag that outruns
+  the solver follows a step behind.
+- **The WebAssembly file is built, not stored in the repository.** SIMD was tried and made
+  no difference.
+- **The old TypeScript solver is kept in `tests/reference/`** to compare against. It is not
+  in the app.
+- **The two solvers agree within 1e-9 of the largest value of each kind** on 3,303
+  generated structures. Two cases need care: where every value is zero there is nothing
+  to be relative to, and where two peaks are equal the solvers may pick different ones,
+  so the values are compared at the same place.
+- **"Show me how" for beams no longer writes a line for a shear zero that rounding puts at
+  the very end of a segment**, such as "−7.48x = 0, so x = 0 m".
+- **The desktop app uses the WebAssembly engine too, not a native call.** A Tauri command
+  running the same crate was timed inside the desktop app, copying included. It was
+  slower in 11 of 12 cases, and won only for a 10,000-member frame, by 98 ms to 108 ms.
+  The numbers are in `bench/native-call.json`.
+- **A truss or frame is zoomed out when the middle member length is under 28 px on
+  screen.** Joints become dots, supports and releases small marks, loads short arrows with
+  no heads or labels, and only the 20 largest values are written. What is selected is drawn
+  in full. All the built-in examples stay above 28 px on a narrow phone.
+- **Zoomed out, members are drawn thinner, and a click has to be right by a joint to take
+  it.** Otherwise the lines merge, and no member could be clicked.
+- **A beam is crowded when its supports and loads average under 3 px apart.** It gets the
+  same small marks and 20 largest values, and dense diagrams are drawn one bar to a pixel.
+- **Peak searches skip a segment only when an upper bound shows it is more than a
+  millionth short of a value already reached**, so equal peaks are named as before.

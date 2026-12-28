@@ -222,22 +222,24 @@ function withJointLoad(loads: FrameLoad[], load: JointLoad): FrameLoad[] {
  * brings its own, and drawn one over another only the last could be read.
  */
 export function totalLoads(loads: FrameLoad[]): FrameLoad[] {
-  const isSame = (a: FrameLoad, b: FrameLoad) => {
-    if (a.type === 'joint') return b.type === 'joint' && a.joint === b.joint
-    if (b.type === 'joint' || a.from !== b.from || a.to !== b.to) return false
-    if (a.type === 'uniform' || b.type === 'uniform') return a.type === b.type
-    return Math.abs(a.at - b.at) < 1e-6
-  }
   const totals: FrameLoad[] = []
+  // Where in the totals each joint's or member's loads are, so none is searched for.
+  const at = new Map<string, number[]>()
   for (const load of loads) {
-    const at = totals.findIndex((other) => isSame(other, load))
-    if (at < 0) {
-      totals.push(load)
+    const key = load.type === 'joint' ? `joint ${load.joint}` : `${load.type} ${load.from} ${load.to}`
+    const same = at.get(key) ?? []
+    at.set(key, same)
+    const found = same.find((n) => {
+      const other = totals[n]!
+      return load.type !== 'point' || (other.type === 'point' && Math.abs(other.at - load.at) < 1e-6)
+    })
+    if (found === undefined) {
+      same.push(totals.push(load) - 1)
       continue
     }
-    const old = totals[at]!
+    const old = totals[found]!
     const sum = { ...old, right: old.right + load.right, down: old.down + load.down }
-    totals[at] =
+    totals[found] =
       sum.type === 'joint' && load.type === 'joint' ? { ...sum, moment: sum.moment + load.moment } : sum
   }
   return totals

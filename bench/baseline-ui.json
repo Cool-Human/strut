@@ -1,0 +1,93 @@
+{
+  "what": "Milliseconds until the screen shows the answer, and in brackets the longest freeze. Built app, headless Chromium, 4-core cloud container, before the Rust engine.",
+  "runs": [
+    {
+      "kind": "beam",
+      "members": 50,
+      "open": "49 (49)",
+      "hover": "31 (17)",
+      "show me how": "373 (370)"
+    },
+    {
+      "kind": "beam",
+      "members": 500,
+      "open": "343 (352)",
+      "hover": "17 (16)",
+      "show me how": "25251 (25240)"
+    },
+    {
+      "kind": "truss",
+      "members": 50,
+      "open": "60 (67)",
+      "drag step": "21 (13)",
+      "hover": "31 (17)",
+      "show me how": "80 (58)"
+    },
+    {
+      "kind": "truss",
+      "members": 496,
+      "open": "183 (189)",
+      "drag step": "81 (71)",
+      "hover": "33 (32)",
+      "show me how": "2141 (2134)"
+    },
+    {
+      "kind": "frame",
+      "members": 52,
+      "open": "75 (81)",
+      "drag step": "31 (27)",
+      "hover": "31 (17)",
+      "show me how": "79 (74)"
+    },
+    {
+      "kind": "frame",
+      "members": 496,
+      "open": "372 (381)",
+      "drag step": "224 (214)",
+      "hover": "60 (59)",
+      "show me how": "533 (526)"
+    },
+    {
+      "kind": "truss",
+      "members": 2002,
+      "open": "889 (898)",
+      "drag step": "478 (461)",
+      "hover": "152 (149)",
+      "show me how": "32271 (32257)"
+    },
+    {
+      "kind": "frame",
+      "members": 2001,
+      "open": "2600 (2606)",
+      "drag step": "2137 (2107)",
+      "hover": "239 (238)",
+      "show me how": "1627 (1609)"
+    },
+    {
+      "kind": "truss",
+      "members": 9996,
+      "open": "13831 (13843)",
+      "drag step": "12606 (12553)",
+      "hover": "1137 (1130)",
+      "stopped": "page.evaluate: Target crashed "
+    },
+    {
+      "kind": "frame",
+      "members": 10001,
+      "open": "70985 (70992)",
+      "stopped": "page.evaluate: Target crashed "
+    },
+    {
+      "kind": "beam",
+      "members": 2000,
+      "open": "2131 (2144)",
+      "hover": "22 (11)",
+      "stopped": "page.evaluate: Target crashed "
+    },
+    {
+      "kind": "beam",
+      "members": 10000,
+      "stopped": "page.evaluate: Target crashed "
+    }
+  ]
+}

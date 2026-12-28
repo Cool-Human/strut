@@ -1,0 +1,90 @@
+{
+  "solver": "Rust engine as WebAssembly",
+  "machine": "4-core cloud container, Node v22.24.0",
+  "runs": [
+    {
+      "kind": "beam",
+      "members": 50,
+      "unknowns": 51,
+      "runs": 15,
+      "ms": 1.061
+    },
+    {
+      "kind": "truss",
+      "members": 50,
+      "unknowns": 40,
+      "runs": 15,
+      "ms": 0.891
+    },
+    {
+      "kind": "frame",
+      "members": 52,
+      "unknowns": 84,
+      "runs": 15,
+      "ms": 1.046
+    },
+    {
+      "kind": "beam",
+      "members": 500,
+      "unknowns": 501,
+      "runs": 15,
+      "ms": 5.38
+    },
+    {
+      "kind": "truss",
+      "members": 496,
+      "unknowns": 352,
+      "runs": 15,
+      "ms": 3.214
+    },
+    {
+      "kind": "frame",
+      "members": 496,
+      "unknowns": 768,
+      "runs": 15,
+      "ms": 4.747
+    },
+    {
+      "kind": "beam",
+      "members": 2000,
+      "unknowns": 2001,
+      "runs": 15,
+      "ms": 17.249
+    },
+    {
+      "kind": "truss",
+      "members": 2002,
+      "unknowns": 1364,
+      "runs": 15,
+      "ms": 9.088
+    },
+    {
+      "kind": "frame",
+      "members": 2001,
+      "unknowns": 3045,
+      "runs": 15,
+      "ms": 17.688
+    },
+    {
+      "kind": "beam",
+      "members": 10000,
+      "unknowns": 10001,
+      "runs": 15,
+      "ms": 99.154
+    },
+    {
+      "kind": "truss",
+      "members": 9996,
+      "unknowns": 6732,
+      "runs": 15,
+      "ms": 49.814
+    },
+    {
+      "kind": "frame",
+      "members": 10001,
+      "unknowns": 15111,
+      "runs": 15,
+      "ms": 106.812
+    }
+  ]
+}

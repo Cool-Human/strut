@@ -18,8 +18,10 @@
   }
   let { editor, onpick, problem, ondismiss }: Props = $props()
 
+  // The beam and result on screen, which match.
+  const solved = $derived(editor.shown.result?.ok ? editor.shown.result : null)
   // Only worked out while the panel is open.
-  const how = $derived(editor.result.ok ? explain(editor.beam, editor.result) : null)
+  const how = $derived(solved ? explain(editor.shown.project, solved) : null)
 
   const examples = EXAMPLES.map(({ name, beam }) => ({ name, project: beam }))
   const SUPPORTS: [SupportType, string][] = [
@@ -34,7 +36,7 @@
   ]
 </script>
 
-<Workspace {examples} current={editor.beam} {onpick} {problem} {ondismiss} working={editor.result.ok ? working : null}>
+<Workspace {examples} current={editor.beam} {onpick} {problem} {ondismiss} working={solved ? working : null}>
   {#snippet tools()}
     <span>Add a support:</span>
     {#each SUPPORTS as [type, name] (type)}
@@ -62,7 +64,7 @@
       />
     </section>
     <ItemList {editor} />
-    {#if editor.result.ok}<Results solution={editor.result} />{/if}
+    {#if solved}<Results solution={solved} />{/if}
     <details>
       <summary>Advanced</summary>
       <NumberField

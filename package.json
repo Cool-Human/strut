@@ -6,13 +6,19 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "engine": "node scripts/build-engine.mjs",
+    "predev": "npm run engine --silent",
+    "prebuild": "npm run engine --silent",
+    "pretest": "npm run engine --silent",
+    "prebench": "npm run engine --silent",
     "test": "vitest run",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
     "test:browser": "node tests/browser/app.mjs && node tests/browser/truss.mjs && node tests/browser/frame.mjs",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "bench": "node --import ./bench/ts.mjs bench/solve.ts"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.4.0",

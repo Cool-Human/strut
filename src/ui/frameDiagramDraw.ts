@@ -2,8 +2,10 @@
 
 import { findFramePeaks, type Frame, type FrameSolution, type SolvedFrameBar } from '../solver'
 import { format } from '../solver/format'
+import { Boxes } from './boxes'
+import { inFull, MOST_VALUES } from './crowding'
 import { DIAGRAM_COLOURS } from './diagrams'
-import { COLOURS, line, text, type Context } from './draw'
+import { COLOURS, line, lines, text, type Context } from './draw'
 import {
   catchPositions,
   diagramScale,
@@ -13,21 +15,23 @@ import {
   largestMovement,
   movedPoints,
   movementAt,
-  overlaps,
   plotWay,
   readingPosition,
   readingText,
   samples,
+  stepsFor,
   valueText,
   type Diagram,
   type LabelBox,
   type Vector,
 } from './frameDiagrams'
-import { drawReleases, drawSupports } from './frameDraw'
-import { drawGrid, drawJoint, JOINT_RADIUS } from './trussDraw'
+import { drawAllReleases, drawSupports } from './frameDraw'
+import { writeLabels, type Label } from './labels'
+import { CROWDED, directionsByJoint, drawGrid, drawJoint, JOINT_RADIUS } from './trussDraw'
 import type { Part, Point } from './trussEdits'
 import { FORCE_COLOURS, forceKind, roundScale } from './trussForces'
-import type { View } from './trussView'
+import { isZoomedOut, byName, type View } from './trussView'
+import { drawDots } from './zoomedDraw'
 
 export interface ResultDrawing {
   frame: Frame
@@ -35,44 +39,62 @@ export interface ResultDrawing {
   show: Diagram | 'deflected'
   view: View
   selected: Part | null
-  /** Where to read a value, or null. */
-  pointer: Point | null
 }
 
 const ORIGINAL = '#aab4bf'
 
-export function drawFrameResult(ctx: Context, { frame, solution, show, view, selected, pointer }: ResultDrawing) {
+export function drawFrameResult(ctx: Context, { frame, solution, show, view, selected }: ResultDrawing) {
   drawGrid(ctx, view)
   const at = new Map(frame.joints.map((joint) => [joint.name, view.toPx(joint)]))
   const isMoved = show === 'deflected'
 
-  drawSupports(ctx, frame, at)
+  const isZoomed = isZoomedOut(frame, view.scale)
+  const full = inFull(selected)
+  const isSelectedMember = (from: string, to: string) =>
+    selected?.kind === 'member' && selected.from === from && selected.to === to
+  /** The member of the solution that is selected, which is in the frame's order. */
+  const chosen = frame.members.findIndex(({ from, to }) => isSelectedMember(from, to))
+
+  drawSupports(ctx, frame, at, directionsByJoint(frame, at), isZoomed ? full : null)
   for (const { from, to } of frame.members) {
     const [a, b] = [at.get(from)!, at.get(to)!]
     const isSelected = selected?.kind === 'member' && selected.from === from && selected.to === to
     if (isSelected) line(ctx, [[a.x, a.y], [b.x, b.y]], `${COLOURS.selected}33`, 18)
   }
-  if (show !== 'deflected') drawAreas(ctx, solution, show, view, at)
+  if (show !== 'deflected') drawAreas(ctx, solution, show, view, at, isZoomed, chosen)
+  const colour = isMoved ? ORIGINAL : COLOURS.ink
+  const ends: [Point, Point][] = []
   for (const bar of frame.members) {
     const [a, b] = [at.get(bar.from)!, at.get(bar.to)!]
-    line(ctx, [[a.x, a.y], [b.x, b.y]], isMoved ? ORIGINAL : COLOURS.ink, 2)
-    drawReleases(ctx, bar, at)
+    if (isZoomed && isSelectedMember(bar.from, bar.to)) line(ctx, [[a.x, a.y], [b.x, b.y]], colour, 2)
+    else if (isZoomed || frame.members.length > CROWDED) ends.push([a, b])
+    else line(ctx, [[a.x, a.y], [b.x, b.y]], colour, 2)
   }
+  lines(ctx, ends, colour, isZoomed ? 1 : 2)
+  drawAllReleases(ctx, frame, at, selected, isZoomed)
   const factor = isMoved ? roundScale(largestMovement(solution), view.scale) : 1
-  if (isMoved) drawMoved(ctx, solution, view, at, factor)
+  if (isMoved) drawMoved(ctx, solution, view, at, factor, isZoomed, chosen)
+  if (isZoomed) drawDots(ctx, frame.joints.flatMap(({ name }) => (full.has(name) ? [] : [at.get(name)!])))
   for (const joint of frame.joints) {
+    if (isZoomed && !full.has(joint.name)) continue
     const isSelected = selected?.kind === 'joint' && selected.name === joint.name
     drawJoint(ctx, joint, at.get(joint.name)!, isSelected)
   }
-  const joints = [...at.values()].map(({ x, y }) => ({ x, y, halfWidth: JOINT_RADIUS, halfHeight: JOINT_RADIUS }))
+  // What labels keep off: the joint circles that are drawn.
+  const joints = [...at].flatMap(([name, { x, y }]) =>
+    isZoomed && !full.has(name) ? [] : [{ x, y, halfWidth: JOINT_RADIUS, halfHeight: JOINT_RADIUS }],
+  )
   if (show === 'deflected') drawMovedLabels(ctx, solution, view, at, factor, joints)
-  else drawValueLabels(ctx, solution, show, view, at, joints)
-  if (pointer) drawReading(ctx, frame, solution, show, view, pointer)
+  else drawValueLabels(ctx, solution, show, view, at, joints, isZoomed, chosen)
 }
 
 /** A member on screen: the point x m along it, and the way it runs. */
 function onScreen(member: SolvedFrameBar, view: View, at: Map<string, Point>) {
   const start = at.get(member.start)!
+  return fromStart(member, view, start)
+}
+
+function fromStart(member: SolvedFrameBar, view: View, start: Point) {
   const along = { x: member.cos, y: -member.sin }
   const point = (x: number): Point => ({ x: start.x + along.x * x * view.scale, y: start.y + along.y * x * view.scale })
   return { along, point }
@@ -84,13 +106,23 @@ const flip = ({ x, y }: Vector): Vector => ({ x, y: -y })
 const colourOf = (kind: Diagram, value: number) =>
   kind === 'axial' ? FORCE_COLOURS[forceKind(value)] : DIAGRAM_COLOURS[kind]
 
-function drawAreas(ctx: Context, solution: FrameSolution, kind: Diagram, view: View, at: Map<string, Point>) {
+function drawAreas(
+  ctx: Context,
+  solution: FrameSolution,
+  kind: Diagram,
+  view: View,
+  at: Map<string, Point>,
+  isZoomed: boolean,
+  chosen: number,
+) {
   const scale = diagramScale(solution.members, kind, view.scale)
-  for (const member of solution.members) {
+  /** Zoomed out, the outlines of one colour are drawn together. */
+  const together = new Map<string, [number, number][][]>()
+  for (const [index, member] of solution.members.entries()) {
     const { point } = onScreen(member, view, at)
     // Tension and compression on one member take different colours.
     const runs: { x: number; value: number }[][] = [[]]
-    for (const sample of samples(member, kind)) {
+    for (const sample of samples(member, kind, stepsFor(member.length * view.scale, 24))) {
       const run = runs.at(-1)!
       const last = run.at(-1)
       if (kind === 'axial' && last && last.value * sample.value < 0) runs.push([sample])
@@ -107,6 +139,12 @@ function drawAreas(ctx: Context, solution: FrameSolution, kind: Diagram, view: V
       })
       const foot = (x: number): [number, number] => [point(x).x, point(x).y]
       const closed = [foot(run[0]!.x), ...outline, foot(run.at(-1)!.x)]
+      if (isZoomed && index !== chosen) {
+        const same = together.get(colour)
+        if (same) same.push(closed)
+        else together.set(colour, [closed])
+        continue
+      }
       ctx.beginPath()
       closed.forEach(([x, y]) => ctx.lineTo(x, y))
       ctx.fillStyle = `${colour}20`
@@ -114,29 +152,16 @@ function drawAreas(ctx: Context, solution: FrameSolution, kind: Diagram, view: V
       line(ctx, closed, colour, 2)
     }
   }
-}
-
-interface Label {
-  words: string
-  colour: string
-  size: number
-  /** Tried in turn until one is clear. */
-  spots: (width: number) => LabelBox[]
-}
-
-/** Writes labels largest first, skipping any with no clear spot. */
-function writeLabels(ctx: Context, view: View, labels: Label[], used: LabelBox[]) {
-  for (const { words, colour, spots } of labels.sort((a, b) => b.size - a.size)) {
-    ctx.font = '600 13px system-ui, sans-serif'
-    const box = spots(ctx.measureText(words).width)
-      .map((spot) => ({
-        ...spot,
-        x: Math.min(Math.max(spot.x, spot.halfWidth + 4), view.width - spot.halfWidth - 4),
-      }))
-      .find((spot) => used.every((other) => !overlaps(spot, other)))
-    if (!box) continue
-    used.push(box)
-    text(ctx, words, box.x, box.y, { colour, bold: true })
+  for (const [colour, outlines] of together) {
+    ctx.beginPath()
+    for (const outline of outlines) {
+      outline.forEach(([x, y], n) => (n === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)))
+    }
+    ctx.fillStyle = `${colour}20`
+    ctx.fill()
+    ctx.strokeStyle = colour
+    ctx.lineWidth = 1
+    ctx.stroke()
   }
 }
 
@@ -147,9 +172,11 @@ function drawValueLabels(
   view: View,
   at: Map<string, Point>,
   used: LabelBox[],
+  isZoomed: boolean,
+  chosen: number,
 ) {
   const scale = diagramScale(solution.members, kind, view.scale)
-  const labels = solution.members.flatMap((member) => {
+  const labels = solution.members.flatMap((member, index) => {
     const { along, point } = onScreen(member, view, at)
     return keyValues(member, kind).flatMap(({ x, value, lean }): Label[] => {
       if (isZero(value)) return []
@@ -163,14 +190,14 @@ function drawValueLabels(
         ? [[lean, 0], [lean, 14], [lean, 30]]
         : [[0, 0], [1, 0], [-1, 0], [1, 14], [-1, 14]]
       return [{
-        words: valueText(kind, value),
+        words: () => valueText(kind, value),
         colour: colourOf(kind, value),
-        size: Math.abs(value),
+        size: isZoomed && index === chosen ? Infinity : Math.abs(value),
         spots: (width) => tries.map(([way, extra]) => labelBox(tip, out, along, way, width, extra)),
       }]
     })
   })
-  writeLabels(ctx, view, labels, used)
+  writeLabels(ctx, view, labels, used, isZoomed ? MOST_VALUES : Infinity)
 }
 
 /** A point x m along a member after it has moved, `factor` times as far. */
@@ -186,21 +213,30 @@ function drawMoved(
   view: View,
   at: Map<string, Point>,
   factor: number,
+  isZoomed: boolean,
+  chosen: number,
 ) {
-  for (const member of solution.members) {
-    const curve = movedPoints(member).map(({ x }): [number, number] => {
+  /** Zoomed out, the curves are one path and the hinges dots. */
+  const together: [number, number][][] = []
+  const hinges: Point[] = []
+  for (const [index, member] of solution.members.entries()) {
+    const isPlain = isZoomed && index !== chosen
+    const curve = movedPoints(member, stepsFor(member.length * view.scale, 24)).map(({ x }): [number, number] => {
       const { x: px, y: py } = movedTo(member, view, at, x, factor)
       return [px, py]
     })
-    line(ctx, curve, DIAGRAM_COLOURS.deflection, 2.5)
+    if (isPlain) together.push(curve)
+    else line(ctx, curve, DIAGRAM_COLOURS.deflection, 2.5)
     // Hinges are marked on the moved shape too, where the kink is.
-    const ends = [
-      member.releaseStart ? [21 / view.scale] : [],
-      member.releaseEnd ? [member.length - 21 / view.scale] : [],
-    ].flat()
+    const from = isPlain ? member.length / 4 : 21 / view.scale
+    const ends = [member.releaseStart ? [from] : [], member.releaseEnd ? [member.length - from] : []].flat()
     for (const x of ends) {
       if (x < 0 || x > member.length) continue
       const { x: px, y: py } = movedTo(member, view, at, x, factor)
+      if (isPlain) {
+        hinges.push({ x: px, y: py })
+        continue
+      }
       ctx.beginPath()
       ctx.arc(px, py, 3.5, 0, Math.PI * 2)
       ctx.fillStyle = COLOURS.paper
@@ -210,6 +246,15 @@ function drawMoved(
       ctx.stroke()
     }
   }
+  if (!isZoomed) return
+  ctx.beginPath()
+  for (const curve of together) {
+    curve.forEach(([x, y], n) => (n === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)))
+  }
+  ctx.strokeStyle = DIAGRAM_COLOURS.deflection
+  ctx.lineWidth = 1
+  ctx.stroke()
+  drawDots(ctx, hinges, DIAGRAM_COLOURS.deflection)
 }
 
 /** The largest sideways and vertical movement, written where they happen. */
@@ -223,14 +268,19 @@ function drawMovedLabels(
 ) {
   const { sideways, vertical } = findFramePeaks(solution)
   // Points along the members, before and after moving, for labels to keep off.
-  const drawn = solution.members.flatMap((member) =>
-    Array.from({ length: 41 }, (_, n) => (member.length * n) / 40).flatMap((x) => [
-      onScreen(member, view, at).point(x),
-      movedTo(member, view, at, x, factor),
-    ]),
-  )
+  const drawn = new Boxes<Point>(32, 16)
+  for (const member of solution.members) {
+    const { point } = onScreen(member, view, at)
+    const steps = stepsFor(member.length * view.scale, 40)
+    for (let n = 0; n <= steps; n++) {
+      const x = (member.length * n) / steps
+      for (const p of [point(x), movedTo(member, view, at, x, factor)]) drawn.add(p, p.x, p.x, p.y, p.y)
+    }
+  }
   const isClear = ({ x, y, halfWidth, halfHeight }: LabelBox) =>
-    drawn.every((p) => Math.abs(p.x - x) > halfWidth || Math.abs(p.y - y) > halfHeight - 1)
+    !drawn.some(x - halfWidth, x + halfWidth, y - halfHeight + 1, y + halfHeight - 1, (p) =>
+      !(Math.abs(p.x - x) > halfWidth || Math.abs(p.y - y) > halfHeight - 1),
+    )
   const labels = [
     { peak: sideways, ways: ['right', 'left'], out: (value: number): Vector => ({ x: Math.sign(value), y: 0 }) },
     { peak: vertical, ways: ['up', 'down'], out: (value: number): Vector => ({ x: 0, y: -Math.sign(value) }) },
@@ -247,7 +297,7 @@ function drawMovedLabels(
     const clear = { x: tip.x + way.x * JOINT_RADIUS, y: tip.y + way.y * JOINT_RADIUS }
     const aside = { x: way.y === 0 ? 0 : 1, y: way.y === 0 ? 1 : 0 }
     return [{
-      words: `${format(Math.abs(peak.value * 1000))} mm ${ways[peak.value > 0 ? 0 : 1]}`,
+      words: () => `${format(Math.abs(peak.value * 1000))} mm ${ways[peak.value > 0 ? 0 : 1]}`,
       colour: DIAGRAM_COLOURS.deflection,
       size: Math.abs(peak.value),
       spots: (width) => {
@@ -264,24 +314,20 @@ function drawMovedLabels(
 }
 
 /** The value under the pointer, with a dot on the member it belongs to. */
-function drawReading(
+export function drawReading(
   ctx: Context,
-  frame: Frame,
-  solution: FrameSolution,
-  show: Diagram | 'deflected',
-  view: View,
-  pointer: Point,
+  { frame, solution, show, view, pointer }: Omit<ResultDrawing, 'selected'> & { pointer: Point },
 ) {
-  const at = new Map(frame.joints.map((joint) => [joint.name, view.toPx(joint)]))
-  const nearest = solution.members
-    .map((member, index) => {
-      const { along, point } = onScreen(member, view, at)
-      const start = point(0)
-      const run = (pointer.x - start.x) * along.x + (pointer.y - start.y) * along.y
-      const x = Math.min(Math.max(run / view.scale, 0), member.length)
-      return { member, index, x, gap: Math.hypot(point(x).x - pointer.x, point(x).y - pointer.y) }
-    })
-    .sort((a, b) => a.gap - b.gap)[0]
+  const joints = byName(frame.joints)
+  let nearest: { member: SolvedFrameBar; index: number; x: number; gap: number } | null = null
+  for (const [index, member] of solution.members.entries()) {
+    const { along, point } = fromStart(member, view, view.toPx(joints.get(member.start)!))
+    const start = point(0)
+    const run = (pointer.x - start.x) * along.x + (pointer.y - start.y) * along.y
+    const x = Math.min(Math.max(run / view.scale, 0), member.length)
+    const gap = Math.hypot(point(x).x - pointer.x, point(x).y - pointer.y)
+    if (!nearest || gap < nearest.gap) nearest = { member, index, x, gap }
+  }
   if (!nearest || nearest.gap > 14) return
 
   const { member, index } = nearest
@@ -291,7 +337,7 @@ function drawReading(
   const x = readingPosition(member, from, nearest.x, view.scale, catchPositions(solution, index, show, peaks))
   const { words, where } = readingText(member, from, show, x)
 
-  const dot = onScreen(member, view, at).point(x)
+  const dot = fromStart(member, view, view.toPx(joints.get(member.start)!)).point(x)
   ctx.beginPath()
   ctx.arc(dot.x, dot.y, 4.5, 0, Math.PI * 2)
   ctx.fillStyle = COLOURS.ink

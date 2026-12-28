@@ -1,14 +1,21 @@
 <script lang="ts">
-  import { findFramePeaks, type FramePeak, type FrameReaction, type FrameSolution } from '../solver'
+  import {
+    findFramePeaks,
+    type Frame,
+    type FramePeak,
+    type FrameReaction,
+    type FrameSolution,
+    type LoadChoice,
+  } from '../solver'
   import { format } from '../solver/format'
   import { fromDistance, isZero, valueText } from './frameDiagrams'
-  import type { FrameEditor } from './frameEditor.svelte'
+  import { LISTED, shortlist, showing } from './shortlist'
 
-  let { editor, solution }: { editor: FrameEditor; solution: FrameSolution } = $props()
+  let { frame, choice, solution }: { frame: Frame; choice: LoadChoice; solution: FrameSolution } = $props()
 
   const chosen = $derived.by(() => {
-    const { kind, index } = editor.choice
-    const list = kind === 'case' ? editor.frame.cases : editor.frame.combinations
+    const { kind, index } = choice
+    const list = kind === 'case' ? frame.cases : frame.combinations
     return `${kind === 'case' ? 'Load case' : 'Combination'}: ${list[index]?.name ?? ''}`
   })
 
@@ -22,7 +29,7 @@
   }
 
   function where({ member, x }: FramePeak): string {
-    const { from, to } = editor.frame.members[member]!
+    const { from, to } = frame.members[member]!
     return `${from}${to}, ${format(fromDistance(solution.members[member]!, from, x))} m from ${from}`
   }
 
@@ -46,12 +53,13 @@
   <h2>Results</h2>
   <p>{chosen}</p>
   <dl>
-    {#each solution.reactions as reaction (reaction.joint)}
+    {#each shortlist(solution.reactions) as { item: reaction } (reaction.joint)}
       <dt>Reaction at {reaction.joint} ({reaction.type})</dt>
       <dd>
         {#each reactionLines(reaction) as line (line)}<div>{line}</div>{/each}
       </dd>
     {/each}
+    {#if solution.reactions.length > LISTED}<dt class="more">{showing(solution.reactions.length)}</dt>{/if}
     {#each largest as item (item.name)}
       <dt>{item.name}</dt>
       <dd>{item.words}<br /><small>{item.where}</small></dd>
@@ -60,6 +68,9 @@
 </section>
 
 <style>
+  .more {
+    grid-column: 1 / -1;
+  }
   p {
     margin: 0 0 6px;
   }

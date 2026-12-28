@@ -4,6 +4,7 @@
   import type { Editor } from './editor.svelte'
   import { format } from '../solver/format'
   import NumberField from './NumberField.svelte'
+  import { LISTED, shortlist, showingDrawn } from './shortlist'
 
   let { editor }: { editor: Editor } = $props()
 
@@ -25,6 +26,10 @@
     return `${format(load.w)} kN/m, ${format(load.start)} to ${format(load.end)} m`
   }
 
+  const selectedIn = (kind: Item['kind']) => (editor.selected?.kind === kind ? editor.selected.index : -1)
+  const supports = $derived(shortlist(beam.supports, selectedIn('support')))
+  const loads = $derived(shortlist(beam.loads, selectedIn('load')))
+
   const editSupport = (index: number, support: Support, field: string) =>
     editor.change(setSupport(beam, index, support), `support-${index}-${field}`)
   const editLoad = (index: number, load: Load, field: string) =>
@@ -37,7 +42,7 @@
     <p class="hint">Nothing yet. Add supports first, then a load. Drag them to move them.</p>
   {/if}
 
-  {#each beam.supports as support, index (index)}
+  {#each supports as { item: support, index } (index)}
     <div class={['item', { open: isSelected('support', index) }]}>
       <button class="row" aria-expanded={isSelected('support', index)} onclick={() => toggle('support', index)}>
         <strong>{SUPPORT_NAMES[support.type]}</strong>
@@ -72,7 +77,9 @@
     </div>
   {/each}
 
-  {#each beam.loads as load, index (index)}
+  {#if beam.supports.length > LISTED}<p class="more">{showingDrawn(beam.supports.length)}</p>{/if}
+
+  {#each loads as { item: load, index } (index)}
     <div class={['item', { open: isSelected('load', index) }]}>
       <button class="row" aria-expanded={isSelected('load', index)} onclick={() => toggle('load', index)}>
         <strong>{LOAD_NAMES[load.type]}</strong>
@@ -134,9 +141,14 @@
       {/if}
     </div>
   {/each}
+  {#if beam.loads.length > LISTED}<p class="more">{showingDrawn(beam.loads.length)}</p>{/if}
 </section>
 
 <style>
+  .more {
+    margin: 4px 0 8px;
+    color: var(--soft);
+  }
   .hint {
     margin: 0;
     color: var(--soft);

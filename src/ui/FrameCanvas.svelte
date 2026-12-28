@@ -3,15 +3,17 @@
 </script>
 
 <script lang="ts">
-  import DrawingBoard, { type BoardEdits, type Scene } from './DrawingBoard.svelte'
+  import { ZOOMED_OUT } from './crowding'
+  import DrawingBoard, { type BoardEdits, type Drawing, type Scene } from './DrawingBoard.svelte'
   import { largestMovement, type FrameView } from './frameDiagrams'
-  import { drawFrameResult } from './frameDiagramDraw'
+  import { drawFrameResult, drawReading } from './frameDiagramDraw'
   import { drawFrame, HEADROOM } from './frameDraw'
   import { addJoint, addJointLoad, addMember, addUniform, moveJoint, nextGroup, toggleSupport, totalLoads } from './frameEdits'
   import type { FrameEditor } from './frameEditor.svelte'
+  import { drawPending } from './trussDraw'
   import type { Part } from './trussEdits'
   import { FORCE_COLOURS, roundScale } from './trussForces'
-  import type { View } from './trussView'
+  import { isZoomedOut, byName, type View } from './trussView'
 
   interface Props {
     editor: FrameEditor
@@ -29,11 +31,16 @@
     ['moment', 'Moment'],
     ['deflected', 'Deflected'],
   ]
+  // The frame, load choice and result on screen, which match.
+  const shown = $derived(editor.shown)
+  const solution = $derived(shown.result?.ok ? shown.result : null)
   const combination = $derived(
-    editor.choice.kind === 'combination' ? editor.frame.combinations[editor.choice.index]!.name : null,
+    shown.choice.kind === 'combination' ? shown.project.combinations[shown.choice.index]!.name : null,
   )
   const factorFor = (view: View) =>
-    editor.result.ok ? roundScale(largestMovement(editor.result), view.scale).toLocaleString('en-GB') : ''
+    solution ? roundScale(largestMovement(solution), view.scale).toLocaleString('en-GB') : ''
+  /** The loads of the case on screen, or null while a combination is. */
+  const caseLoads = $derived(shown.choice.kind === 'case' ? shown.project.cases[shown.choice.index]!.loads : null)
 
   const edits: BoardEdits = {
     addJoint(point) {
@@ -87,30 +94,38 @@
   }
 
   /** The case on screen has none. A combination has no case of its own. */
-  const isUnloaded = $derived(
-    editor.caseIndex !== null && editor.frame.cases[editor.caseIndex]!.loads.length === 0,
-  )
+  const isUnloaded = $derived(caseLoads?.length === 0)
   const status = $derived.by(() => {
-    if (!editor.result.ok) return editor.result.message
+    if (!shown.result) return editor.waiting
+    if (!shown.result.ok) return shown.result.message
     return isUnloaded ? 'No loads yet. Choose Load, then click a joint or member.' : ''
   })
 
-  function draw(ctx: CanvasRenderingContext2D, { view, pending, pointer, dragging }: Scene) {
-    const { frame, result, caseIndex } = editor
-    if (show !== 'loads' && result.ok) {
-      const reading = tool === 'move' && !dragging ? pointer : null
-      drawFrameResult(ctx, { frame, solution: result, show, view, selected: editor.selected, pointer: reading })
+  function draw(under: CanvasRenderingContext2D, over: CanvasRenderingContext2D, { view, from }: Drawing) {
+    const { project: frame, result } = shown
+    if (show !== 'loads' && solution) {
+      drawFrameResult(under, { frame, solution, show, view, selected: editor.selected })
       return
     }
-    drawFrame(ctx, {
+    drawFrame(under, over, {
       frame,
       // Without a solution there are only the case's own loads to show.
-      loads: result.ok ? totalLoads(result.loads) : caseIndex === null ? [] : frame.cases[caseIndex]!.loads,
+      loads: solution ? totalLoads(solution.loads) : (caseLoads ?? []),
       result,
       view,
       selected: editor.selected,
-      pending,
+      from,
     })
+  }
+
+  function drawPointer(ctx: CanvasRenderingContext2D, { view, pending, pointer, dragging }: Scene) {
+    if (show !== 'loads' && solution) {
+      if (tool === 'move' && !dragging && pointer) {
+        drawReading(ctx, { frame: shown.project, solution, show, view, pointer })
+      }
+      return
+    }
+    if (pending) drawPending(ctx, view.toPx(byName(editor.frame.joints).get(pending.from)!), pending.to)
   }
 </script>
 
@@ -125,30 +140,35 @@
   {hint}
   {status}
   {draw}
+  {drawPointer}
   label="The frame with its supports and loads. Joints and members can also be edited in the list."
 >
   {#snippet legend(view: View)}
     <div class="show" role="group" aria-label="Show">
       {#each VIEWS as [name, label] (name)}
-        <button aria-pressed={show === name} disabled={name !== 'loads' && !editor.result.ok} onclick={() => onshow(name)}>
+        <button aria-pressed={show === name} disabled={name !== 'loads' && !solution} onclick={() => onshow(name)}>
           {label}
         </button>
       {/each}
     </div>
-    {#if show !== 'loads' && !status}
+    {const isZoomed = $derived(isZoomedOut(shown.project, view.scale))}
+    {#if (show !== 'loads' && !status) || isZoomed}
       <div class="legend">
-        {#if combination}<span><strong>{combination}</strong></span>{/if}
-        {#if show === 'axial'}
-          <span><i style:background={FORCE_COLOURS.tension}></i>T: tension (+)</span>
-          <span><i style:background={FORCE_COLOURS.compression}></i>C: compression (−)</span>
-          <span>in kN</span>
-        {:else if show === 'shear'}
-          <span>Shear in kN. Positive is drawn above a member, or to the left of an upright one</span>
-        {:else if show === 'moment'}
-          <span>Moment in kN·m, drawn on the tension side</span>
-        {:else}
-          <span>Deflected shape, exaggerated ×{factorFor(view)}</span>
+        {#if show !== 'loads' && !status}
+          {#if combination}<span><strong>{combination}</strong></span>{/if}
+          {#if show === 'axial'}
+            <span><i style:background={FORCE_COLOURS.tension}></i>T: tension (+)</span>
+            <span><i style:background={FORCE_COLOURS.compression}></i>C: compression (−)</span>
+            <span>in kN</span>
+          {:else if show === 'shear'}
+            <span>Shear in kN. Positive is drawn above a member, or to the left of an upright one</span>
+          {:else if show === 'moment'}
+            <span>Moment in kN·m, drawn on the tension side</span>
+          {:else}
+            <span>Deflected shape, exaggerated ×{factorFor(view)}</span>
+          {/if}
         {/if}
+        {#if isZoomed}<span>{ZOOMED_OUT}</span>{/if}
       </div>
     {/if}
   {/snippet}

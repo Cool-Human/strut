@@ -1,0 +1,97 @@
+{
+  "what": "Milliseconds until the screen shows the answer, and in brackets the longest freeze. Built app, headless Chromium, 4-core cloud container, with the Rust engine in a worker.",
+  "runs": [
+    {
+      "kind": "beam",
+      "members": 50,
+      "open": "36 (40)",
+      "hover": "32 (17)",
+      "show me how": "81 (77)"
+    },
+    {
+      "kind": "beam",
+      "members": 500,
+      "open": "120 (103)",
+      "hover": "32 (17)",
+      "show me how": "82 (71)"
+    },
+    {
+      "kind": "beam",
+      "members": 2000,
+      "open": "140 (102)",
+      "hover": "32 (17)",
+      "show me how": "75 (71)"
+    },
+    {
+      "kind": "beam",
+      "members": 10000,
+      "open": "313 (259)",
+      "hover": "29 (17)",
+      "show me how": "92 (89)"
+    },
+    {
+      "kind": "truss",
+      "members": 50,
+      "open": "22 (20)",
+      "drag step": "21 (13)",
+      "hover": "32 (17)",
+      "show me how": "30 (22)"
+    },
+    {
+      "kind": "truss",
+      "members": 496,
+      "open": "59 (37)",
+      "drag step": "31 (22)",
+      "hover": "31 (17)",
+      "show me how": "27 (19)"
+    },
+    {
+      "kind": "truss",
+      "members": 2002,
+      "open": "97 (70)",
+      "drag step": "47 (27)",
+      "hover": "32 (17)",
+      "show me how": "32 (23)"
+    },
+    {
+      "kind": "truss",
+      "members": 9996,
+      "open": "239 (108)",
+      "drag step": "147 (89)",
+      "hover": "32 (17)",
+      "show me how": "31 (25)"
+    },
+    {
+      "kind": "frame",
+      "members": 52,
+      "open": "30 (30)",
+      "drag step": "26 (14)",
+      "hover": "31 (17)",
+      "show me how": "41 (37)"
+    },
+    {
+      "kind": "frame",
+      "members": 496,
+      "open": "101 (64)",
+      "drag step": "38 (28)",
+      "hover": "32 (17)",
+      "show me how": "46 (38)"
+    },
+    {
+      "kind": "frame",
+      "members": 2001,
+      "open": "182 (133)",
+      "drag step": "107 (80)",
+      "hover": "32 (17)",
+      "show me how": "48 (44)"
+    },
+    {
+      "kind": "frame",
+      "members": 10001,
+      "open": "504 (286)",
+      "drag step": "344 (230)",
+      "hover": "28 (17)",
+      "show me how": "55 (51)"
+    }
+  ]
+}

@@ -1,15 +1,16 @@
-import { solveFrame, type Frame, type FrameResult, type LoadChoice } from '../solver'
+import { prepareFrame, type Frame, type FrameResult, type LoadChoice } from '../solver'
 import { hasPart, removePart } from './frameEdits'
 import { ProjectEditor } from './projectEditor.svelte'
 import type { Part } from './trussEdits'
 
 const FIRST_CASE: LoadChoice = { kind: 'case', index: 0 }
 
-export class FrameEditor extends ProjectEditor<Frame, FrameResult, Part> {
+export class FrameEditor extends ProjectEditor<Frame, FrameResult, Part, LoadChoice> {
   /** Which case or combination is on screen. Not part of undo. */
   #choice = $state.raw<LoadChoice & { name?: string }>(FIRST_CASE)
 
-  protected solve = (frame: Frame) => solveFrame(frame, this.#choiceIn(frame))
+  protected prepare = (frame: Frame) => prepareFrame(frame, this.#choiceIn(frame))
+  protected choiceFor = (frame: Frame) => this.#choiceIn(frame)
   protected has = hasPart
   protected without = removePart
 

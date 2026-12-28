@@ -1,5 +1,4 @@
-import { fixedEndForces } from './fixedEnd'
-import { buildFrameSegments, type MemberLoads } from './frameMembers'
+import { FAILED, held, pack, POINT, readOutput, solveJob, UNIFORM, type Job } from './job'
 import type {
   Frame,
   FrameBar,
@@ -7,13 +6,22 @@ import type {
   FrameLoad,
   FrameReaction,
   FrameResult,
+  FrameSegment,
   LoadChoice,
   MemberGroup,
   SolvedFrameBar,
 } from './frameTypes'
 import { checkLayout, direction, list } from './layout'
-import { solveLinear } from './linear'
 import type { Problem } from './types'
+
+/** The loads on one member, resolved along it and to its left. */
+export interface MemberLoads {
+  /** `a` is measured from the member's start. */
+  points: { a: number; along: number; across: number }[]
+  /** Uniform loads, kN/m. */
+  along: number
+  across: number
+}
 
 /** A member as read, with what is needed to solve it. */
 export interface Bar {
@@ -31,7 +39,10 @@ export interface Bar {
 }
 
 /** Solves a frame for one case or combination, or says why it cannot be solved. */
-export function solveFrame(frame: Frame, choice: LoadChoice): FrameResult {
+export const solveFrame = (frame: Frame, choice: LoadChoice): FrameResult => solveJob(prepareFrame(frame, choice))
+
+/** Checks a frame and packs it for the engine, or says why it cannot be solved. */
+export function prepareFrame(frame: Frame, choice: LoadChoice): Problem | Job<FrameResult> {
   const { joints, members, groups } = frame
   const loads = chosenLoads(frame, choice)
   const layout = checkLayout(joints, members)
@@ -41,87 +52,85 @@ export function solveFrame(frame: Frame, choice: LoadChoice): FrameResult {
 
   const indexOf = new Map(joints.map((joint, n) => [joint.name, n]))
   const bars = members.map((member): Bar => readBar(member, joints, indexOf, groups))
-  const badLoad = applyLoads(loads, bars, indexOf) ?? findStrayMoment(loads, joints, members)
+  const onMembers: number[] = []
+  const turning = turningJoints(members)
+  const badLoad =
+    applyLoads(loads, bars, indexOf, (row) => onMembers.push(...row)) ?? findStrayMoment(loads, joints, turning)
   if (badLoad) return invalid(badLoad)
   const unsupported = findUnsupported(joints)
   if (unsupported) return unsupported
 
-  const size = joints.length * 3
-  const K = Array.from({ length: size }, () => new Array<number>(size).fill(0))
-  const F = new Array<number>(size).fill(0)
+  // [right, up, moment] on each joint.
+  const onJoints = joints.map((): [number, number, number] => [0, 0, 0])
   for (const load of loads) {
     if (load.type !== 'joint') continue
-    const n = indexOf.get(load.joint)!
-    F[3 * n]! += load.right
-    F[3 * n + 1]! -= load.down
-    F[3 * n + 2]! += load.moment
+    const total = onJoints[indexOf.get(load.joint)!]!
+    total[0] += load.right
+    total[1] -= load.down
+    total[2] += load.moment
   }
+  const turns = joints.map((joint) => joint.support === 'fixed' || turning.has(joint.name))
+  const free: number[] = []
+  joints.forEach(({ support }, n) => {
+    if (support !== 'pin' && support !== 'fixed') free.push(3 * n)
+    if (support === null) free.push(3 * n + 1)
+    if (support !== 'fixed' && turns[n]) free.push(3 * n + 2)
+  })
+  const { input, nodesAt, membersAt } = pack(joints.length, bars.length, onMembers)
+  joints.forEach(({ x, y, support }, n) => {
+    const at = nodesAt + 6 * n
+    const load = onJoints[n]!
+    input[at] = x
+    input[at + 1] = y
+    input[at + 2] = held(support === 'pin' || support === 'fixed', support !== null, support === 'fixed')
+    input[at + 3] = load[0]
+    input[at + 4] = load[1]
+    input[at + 5] = load[2]
+  })
+  // Each member goes in as it is read, so its loads and results are measured
+  // from the same end here and in the engine.
+  bars.forEach(({ dofs, EA, EI, releaseStart, releaseEnd }, n) => {
+    const at = membersAt + 6 * n
+    input[at] = dofs[0]! / 3
+    input[at + 1] = dofs[3]! / 3
+    input[at + 2] = EA
+    input[at + 3] = EI
+    input[at + 4] = Number(releaseStart)
+    input[at + 5] = Number(releaseEnd)
+  })
 
-  const parts = bars.map((bar) => {
-    const k = localStiffness(bar)
-    const fixed = fixedForces(bar)
-    const T = rotation(bar.cos, bar.sin)
-    const global = transpose(T)
-    const inGlobal = multiply(global, multiply(k, T))
-    const held = times(global, fixed)
-    bar.dofs.forEach((row, r) => {
-      bar.dofs.forEach((col, c) => (K[row]![col]! += inGlobal[r]![c]!))
-      F[row]! -= held[r]!
+  const finish = (output: Float64Array): FrameResult => {
+    const solved = readOutput(output, joints.length, bars.length)
+    if (solved.status === 'bad') return FAILED
+    if (solved.status === 'mechanism') return mechanism(joints, free, solved.motion)
+    const solvedBars = bars.map((bar, n): SolvedFrameBar => {
+      const { length, cos, sin, first, count } = solved.member(n)
+      const segments = Array.from({ length: count }, (_, k): FrameSegment => {
+        const [x0, x1, V0, M0, slope0, y0, w, N0, p, u0] = solved.segment(first + k) as unknown as number[]
+        return { x0: x0!, x1: x1!, V0: V0!, M0: M0!, slope0: slope0!, y0: y0!, w: w!, N0: N0!, p: p!, u0: u0! }
+      })
+      const { start, end, EA, EI, releaseStart, releaseEnd } = bar
+      return { start, end, length, cos, sin, EA, EI, releaseStart, releaseEnd, segments }
     })
-    return { k, fixed, T }
-  })
-
-  const turns = joints.map((joint) => joint.support === 'fixed' || hasTurning(joint.name, members))
-  const free = joints.flatMap(({ support }, n) => [
-    ...(support === 'pin' || support === 'fixed' ? [] : [3 * n]),
-    ...(support === null ? [3 * n + 1] : []),
-    ...(support !== 'fixed' && turns[n] ? [3 * n + 2] : []),
-  ])
-  const solved = solveLinear(
-    free.map((r) => free.map((c) => K[r]![c]!)),
-    free.map((r) => F[r]!),
-    true,
-  )
-  if (!solved.ok) return mechanism(joints, free, solved.motion)
-
-  const displacements = new Array<number>(size).fill(0)
-  free.forEach((dof, n) => (displacements[dof] = solved.x[n]!))
-
-  const solvedBars = bars.map((bar, n): SolvedFrameBar => {
-    const { k, fixed, T } = parts[n]!
-    const moved = times(T, bar.dofs.map((dof) => displacements[dof]!))
-    const ends = times(k, moved).map((force, r) => force + fixed[r]!)
-    const { dofs: _, loads: onBar, ...rest } = bar
-    const segments = buildFrameSegments(rest, onBar, ends, moved)
-    return { ...rest, segments }
-  })
-
-  const unbalanced = K.map((row, r) => row.reduce((sum, k, c) => sum + k * displacements[c]!, 0) - F[r]!)
-  const reactions = joints.flatMap(({ name, support }, n): FrameReaction[] =>
-    support
-      ? [
-          {
-            joint: name,
-            type: support,
-            right: support === 'roller' ? 0 : unbalanced[3 * n]!,
-            up: unbalanced[3 * n + 1]!,
-            moment: support === 'fixed' ? unbalanced[3 * n + 2]! : 0,
-          },
-        ]
-      : [],
-  )
-  return {
-    ok: true,
-    members: solvedBars,
-    reactions,
-    movements: joints.map((_, n) => ({
-      right: displacements[3 * n]!,
-      up: displacements[3 * n + 1]!,
-      turn: turns[n] ? displacements[3 * n + 2]! : null,
-    })),
-    loads,
-    stiffness: { K, F, free, displacements },
+    const { movements, reactions: held3 } = solved
+    const reactions = joints.flatMap(({ name, support }, n): FrameReaction[] =>
+      support
+        ? [{ joint: name, type: support, right: held3[3 * n]!, up: held3[3 * n + 1]!, moment: held3[3 * n + 2]! }]
+        : [],
+    )
+    return {
+      ok: true,
+      members: solvedBars,
+      reactions,
+      movements: joints.map((_, n) => {
+        const turn = movements[3 * n + 2]!
+        return { right: movements[3 * n]!, up: movements[3 * n + 1]!, turn: Number.isNaN(turn) ? null : turn }
+      }),
+      loads,
+      stiffness: { free, load: Array.from(solved.loads), matrix: solved.matrix },
+    }
   }
+  return { input, finish }
 }
 
 const invalid = (message: string): Problem => ({ ok: false, kind: 'invalid', message })
@@ -176,27 +185,43 @@ export function readBar(member: FrameBar, joints: FrameJoint[], indexOf: Map<str
   }
 }
 
-/** Puts each load on its member, along and across it, or says what is wrong. */
-export function applyLoads(loads: FrameLoad[], bars: Bar[], indexOf: Map<string, number>): string | null {
+/**
+ * Puts each load on its member, along and across it, or says what is wrong.
+ * `each` is told of every member load as the engine takes it.
+ */
+export function applyLoads(
+  loads: FrameLoad[],
+  bars: Bar[],
+  indexOf: Map<string, number>,
+  each: (row: number[]) => void = () => {},
+): string | null {
+  // By the joints at its ends, either way round, as one number.
+  const count = indexOf.size
+  const barOn = new Map<number, number>()
+  bars.forEach(({ start, end }, n) => {
+    const [i, j] = [indexOf.get(start)!, indexOf.get(end)!]
+    barOn.set(i * count + j, n).set(j * count + i, n)
+  })
+  const barBetween = (from: string, to: string) => {
+    const [i, j] = [indexOf.get(from), indexOf.get(to)]
+    return i === undefined || j === undefined ? undefined : barOn.get(i * count + j)
+  }
   for (const load of loads) {
     const sizes = load.type === 'joint' ? [load.right, load.down, load.moment] : [load.right, load.down]
-    const bar =
-      load.type === 'joint'
-        ? undefined
-        : bars.find(
-            ({ start, end }) => (start === load.from && end === load.to) || (start === load.to && end === load.from),
-          )
+    const n = load.type === 'joint' ? undefined : barBetween(load.from, load.to)
+    const bar = n === undefined ? undefined : bars[n]
     if (load.type === 'joint' ? !indexOf.has(load.joint) : !bar) {
       return 'A load is on something that was deleted. Remove it.'
     }
     if (!sizes.every(Number.isFinite)) return 'A load has no size. Enter a number.'
-    if (load.type === 'joint' || !bar) continue
+    if (load.type === 'joint' || n === undefined || !bar) continue
 
     const along = load.right * bar.cos - load.down * bar.sin
     const across = -load.right * bar.sin - load.down * bar.cos
     if (load.type === 'uniform') {
       bar.loads.along += along
       bar.loads.across += across
+      each([n, UNIFORM, 0, bar.length, load.right, -load.down, 0])
       continue
     }
     if (!(load.at >= -1e-9 && load.at <= bar.length + 1e-9)) return `A load on ${load.from}${load.to} is not on the member.`
@@ -205,106 +230,34 @@ export function applyLoads(loads: FrameLoad[], bars: Bar[], indexOf: Map<string,
     if (a < 1e-9) a = 0
     if (a > bar.length - 1e-9) a = bar.length
     bar.loads.points.push({ a, along, across })
+    each([n, POINT, a, 0, load.right, -load.down, 0])
   }
   return null
 }
 
-/** Whether any member end at a joint passes moment to it. */
-const hasTurning = (name: string, members: FrameBar[]) =>
-  members.some((m) => (m.from === name && !m.releaseFrom) || (m.to === name && !m.releaseTo))
+/** The joints where some member end passes moment to the joint. */
+function turningJoints(members: FrameBar[]): Set<string> {
+  const turning = new Set<string>()
+  for (const { from, to, releaseFrom, releaseTo } of members) {
+    if (!releaseFrom) turning.add(from)
+    if (!releaseTo) turning.add(to)
+  }
+  return turning
+}
 
-function findStrayMoment(loads: FrameLoad[], joints: FrameJoint[], members: FrameBar[]): string | null {
+function findStrayMoment(loads: FrameLoad[], joints: FrameJoint[], turning: Set<string>): string | null {
+  const moments = new Map<string, number>()
+  for (const load of loads) {
+    if (load.type === 'joint') moments.set(load.joint, (moments.get(load.joint) ?? 0) + load.moment)
+  }
   for (const { name, support } of joints) {
-    if (support === 'fixed' || hasTurning(name, members)) continue
-    const moment = loads.reduce((sum, l) => (l.type === 'joint' && l.joint === name ? sum + l.moment : sum), 0)
-    if (Math.abs(moment) > 1e-9) {
+    if (support === 'fixed' || turning.has(name)) continue
+    if (Math.abs(moments.get(name) ?? 0) > 1e-9) {
       return `The moment at ${name} has nothing to act on, because every member end there is released. Remove the moment or a release.`
     }
   }
   return null
 }
-
-/** Local order [u1, v1, t1, u2, v2, t2]. Closed forms keep released terms exactly zero. */
-export function localStiffness({ length: L, EA, EI, releaseStart, releaseEnd }: Bar): number[][] {
-  const k = Array.from({ length: 6 }, () => new Array<number>(6).fill(0))
-  const set = (indices: number[], values: number[][]) =>
-    indices.forEach((row, r) => indices.forEach((col, c) => (k[row]![col] = values[r]![c]!)))
-  const axial = EA / L
-  set([0, 3], [[axial, -axial], [-axial, axial]])
-
-  let bending: number[][] | null = null
-  if (!releaseStart && !releaseEnd) {
-    const a = (12 * EI) / L ** 3
-    const b = (6 * EI) / L ** 2
-    const c = (4 * EI) / L
-    const d = (2 * EI) / L
-    bending = [[a, b, -a, b], [b, c, -b, d], [-a, -b, a, -b], [b, d, -b, c]]
-  } else if (releaseStart !== releaseEnd) {
-    const a = (3 * EI) / L ** 3
-    const b = (3 * EI) / L ** 2
-    const c = (3 * EI) / L
-    bending = releaseStart
-      ? [[a, 0, -a, b], [0, 0, 0, 0], [-a, 0, a, -b], [b, 0, -b, c]]
-      : [[a, b, -a, 0], [b, c, -b, 0], [-a, -b, a, 0], [0, 0, 0, 0]]
-  }
-  if (bending) set([1, 2, 4, 5], bending)
-  return k
-}
-
-/** Forces the ends exert on the member to hold them still, in local order. */
-export function fixedForces({ length: L, loads, releaseStart, releaseEnd }: Bar): number[] {
-  let [Ni, Vi, Mi, Nj, Vj, Mj] = [0, 0, 0, 0, 0, 0]
-  // fixedEndForces takes loads positive to the right-hand side, hence the signs.
-  const add = (ends: number[]) => {
-    Vi += ends[0]!
-    Mi += ends[1]!
-    Vj += ends[2]!
-    Mj += ends[3]!
-  }
-  for (const { a, along, across } of loads.points) {
-    add(fixedEndForces({ type: 'point', P: -across, x: a }, L))
-    Ni -= (along * (L - a)) / L
-    Nj -= (along * a) / L
-  }
-  add(fixedEndForces({ type: 'udl', w: -loads.across, start: 0, end: L }, L))
-  Ni -= (loads.along * L) / 2
-  Nj -= (loads.along * L) / 2
-
-  // A released end lets go of its moment, which moves load between the ends.
-  if (releaseStart && releaseEnd) {
-    const shift = (Mi + Mj) / L
-    Vi -= shift
-    Vj += shift
-    Mi = Mj = 0
-  } else if (releaseStart) {
-    Vi -= (1.5 * Mi) / L
-    Vj += (1.5 * Mi) / L
-    Mj -= Mi / 2
-    Mi = 0
-  } else if (releaseEnd) {
-    Vi -= (1.5 * Mj) / L
-    Vj += (1.5 * Mj) / L
-    Mi -= Mj / 2
-    Mj = 0
-  }
-  return [Ni, Vi, Mi, Nj, Vj, Mj]
-}
-
-/** Turns [right, up, turn] at both ends into [along, across, turn]. */
-export function rotation(cos: number, sin: number): number[][] {
-  return [
-    [cos, sin, 0, 0, 0, 0],
-    [-sin, cos, 0, 0, 0, 0],
-    [0, 0, 1, 0, 0, 0],
-    [0, 0, 0, cos, sin, 0],
-    [0, 0, 0, -sin, cos, 0],
-    [0, 0, 0, 0, 0, 1],
-  ]
-}
-
-export const times = (A: number[][], x: number[]) => A.map((row) => row.reduce((sum, a, c) => sum + a * x[c]!, 0))
-const transpose = (A: number[][]) => A[0]!.map((_, c) => A.map((row) => row[c]!))
-const multiply = (A: number[][], B: number[][]) => A.map((row) => times(transpose(B), row))
 
 /** Explains how the whole frame could move without deforming, or null. */
 function findUnsupported(joints: FrameJoint[]): Problem | null {
@@ -327,10 +280,10 @@ function findUnsupported(joints: FrameJoint[]): Problem | null {
 }
 
 /** Names the joints that can move without bending or stretching any member. */
-function mechanism(joints: FrameJoint[], free: number[], motion: number[]): Problem {
-  const largest = Math.max(...motion.map(Math.abs))
+function mechanism(joints: FrameJoint[], free: number[], motion: Float64Array): Problem {
+  const largest = free.reduce((most, dof) => Math.max(most, Math.abs(motion[dof]!)), 0)
   const moves = (wanted: (part: number) => boolean) =>
-    free.filter((dof, n) => wanted(dof % 3) && Math.abs(motion[n]!) > 1e-6 * largest)
+    free.filter((dof) => wanted(dof % 3) && Math.abs(motion[dof]!) > 1e-6 * largest)
   // Judge by joints that shift; a mechanism that only turns them is rare.
   const shifting = moves((part) => part < 2)
   const dofs = shifting.length > 0 ? shifting : moves((part) => part === 2)

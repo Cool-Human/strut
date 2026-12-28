@@ -1,0 +1,89 @@
+{
+  "what": "Milliseconds from sending the packed structure to having the answer, inside the Linux desktop app (WebKitGTK, 4-core cloud container, clock steps of 1 ms). \"wasm\" is the worker, \"native\" a Tauri command running the same crate. Other work was running on the machine.",
+  "runs": [
+    {
+      "kind": "beam",
+      "size": 50,
+      "sentMB": 0.01,
+      "wasm": 0,
+      "native": 1
+    },
+    {
+      "kind": "truss",
+      "size": 50,
+      "sentMB": 0,
+      "wasm": 1,
+      "native": 2
+    },
+    {
+      "kind": "frame",
+      "size": 50,
+      "sentMB": 0.01,
+      "wasm": 1,
+      "native": 2
+    },
+    {
+      "kind": "beam",
+      "size": 500,
+      "sentMB": 0.08,
+      "wasm": 2,
+      "native": 3
+    },
+    {
+      "kind": "truss",
+      "size": 500,
+      "sentMB": 0.03,
+      "wasm": 2,
+      "native": 3
+    },
+    {
+      "kind": "frame",
+      "size": 500,
+      "sentMB": 0.05,
+      "wasm": 3,
+      "native": 4
+    },
+    {
+      "kind": "beam",
+      "size": 2000,
+      "sentMB": 0.3,
+      "wasm": 5,
+      "native": 13
+    },
+    {
+      "kind": "truss",
+      "size": 2000,
+      "sentMB": 0.13,
+      "wasm": 6,
+      "native": 11
+    },
+    {
+      "kind": "frame",
+      "size": 2000,
+      "sentMB": 0.2,
+      "wasm": 12,
+      "native": 17
+    },
+    {
+      "kind": "beam",
+      "size": 10000,
+      "sentMB": 1.52,
+      "wasm": 21,
+      "native": 59
+    },
+    {
+      "kind": "truss",
+      "size": 10000,
+      "sentMB": 0.64,
+      "wasm": 46,
+      "native": 71
+    },
+    {
+      "kind": "frame",
+      "size": 10000,
+      "sentMB": 1,
+      "wasm": 108,
+      "native": 98
+    }
+  ]
+}

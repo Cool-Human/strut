@@ -1,0 +1,90 @@
+{
+  "solver": "TypeScript, dense elimination",
+  "machine": "4-core cloud container, Node v22.24.0",
+  "runs": [
+    {
+      "kind": "beam",
+      "members": 50,
+      "unknowns": 51,
+      "runs": 15,
+      "ms": 1.911
+    },
+    {
+      "kind": "truss",
+      "members": 50,
+      "unknowns": 40,
+      "runs": 15,
+      "ms": 0.732
+    },
+    {
+      "kind": "frame",
+      "members": 52,
+      "unknowns": 84,
+      "runs": 15,
+      "ms": 3.924
+    },
+    {
+      "kind": "beam",
+      "members": 500,
+      "unknowns": 501,
+      "runs": 15,
+      "ms": 30.768
+    },
+    {
+      "kind": "truss",
+      "members": 496,
+      "unknowns": 352,
+      "runs": 15,
+      "ms": 13.57
+    },
+    {
+      "kind": "frame",
+      "members": 496,
+      "unknowns": 768,
+      "runs": 15,
+      "ms": 77.149
+    },
+    {
+      "kind": "beam",
+      "members": 2000,
+      "unknowns": 2001,
+      "runs": 6,
+      "ms": 522.826
+    },
+    {
+      "kind": "truss",
+      "members": 2002,
+      "unknowns": 1364,
+      "runs": 10,
+      "ms": 296.33
+    },
+    {
+      "kind": "frame",
+      "members": 2001,
+      "unknowns": 3045,
+      "runs": 2,
+      "ms": 1827.423
+    },
+    {
+      "kind": "beam",
+      "members": 10000,
+      "unknowns": 10001,
+      "runs": 1,
+      "ms": 18327.383
+    },
+    {
+      "kind": "truss",
+      "members": 9996,
+      "unknowns": 6732,
+      "runs": 1,
+      "ms": 11519.152
+    },
+    {
+      "kind": "frame",
+      "members": 10001,
+      "unknowns": 15111,
+      "runs": 1,
+      "ms": 75423.191
+    }
+  ]
+}
