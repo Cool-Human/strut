@@ -38,7 +38,9 @@ jobs:
           - name: Windows
             os: windows-latest
           - name: macOS
-            os: macos-latest
+            # An Intel runner, because jobs on macos-latest (arm64) kept being cancelled
+            # when none was free. It builds for both kinds of Mac.
+            os: macos-15-intel
             # One app for both Apple silicon and Intel Macs.
             target: universal-apple-darwin
           - name: Linux
