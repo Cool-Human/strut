@@ -222,3 +222,8 @@ Where the spec left room, the simplest reasonable option was chosen.
   values too large or too small to solve.
 - **Only the first finger or the main mouse button drags.** A second finger is ignored.
 - **A file that connects two joints twice still opens** and says so, instead of being refused.
+
+# Verification
+
+- **`VERIFICATION.md` is written by a script, and a test compares it with the app**, so its
+  numbers cannot go out of date. Hand values are worked out separately from the app.
