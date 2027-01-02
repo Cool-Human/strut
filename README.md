@@ -69,6 +69,7 @@ Installers for Windows, macOS and Linux are attached to each run of the [Build w
 
 - `crates/engine/`: the solver, in Rust
 - `src/solver/`: checks, diagrams and written working, with no interface code
+- `src/std/`: the `.std` file reader
 - `src/ui/`: the canvas and controls
 - `src/io/`: saving and opening files
 - `src-tauri/`: the desktop app

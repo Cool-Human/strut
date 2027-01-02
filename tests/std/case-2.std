@@ -1,0 +1,18 @@
+* SPEC-FRAMES case 2, in lower case, with short names and no z
+staad plane case 2
+unit kns met
+joi coo
+1 0 0 ; 2 0 3
+mem inc
+1 1 2
+mem pro
+1 pri ax .01 iz 1.0e-4
+con
+e 200000000. all
+sup
+1 fix
+loa 1 axial
+joi loa
+2 fy -100.
+per ana
+fin
