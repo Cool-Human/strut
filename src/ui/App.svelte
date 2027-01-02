@@ -6,6 +6,8 @@
   import { openProject, trussToFile } from '../io/trussFile'
   import type { Beam, Frame, Truss } from '../solver'
   import { list } from '../solver/layout'
+  import { readStd } from '../std/read'
+  import { isStd, reportOn, type StdReport } from '../std/report'
   import { solveInBackground } from './background'
   import BeamWorkspace from './BeamWorkspace.svelte'
   import { emptyBeam } from './edits'
@@ -15,6 +17,7 @@
   import { FrameEditor } from './frameEditor.svelte'
   import { FRAME_EXAMPLES } from './frameExamples'
   import FrameWorkspace from './FrameWorkspace.svelte'
+  import ImportReport from './ImportReport.svelte'
   import { emptyTruss } from './trussEdits'
   import { TrussEditor } from './trussEditor.svelte'
   import { TRUSS_EXAMPLES } from './trussExamples'
@@ -47,9 +50,12 @@
     frame: defaultName('frame'),
   })
   let problem = $state('')
+  /** A .std file just read. Its report is shown in place of the workspace. */
+  let imported = $state.raw<{ name: string; report: StdReport } | null>(null)
 
   function choose(next: Mode) {
     problem = ''
+    imported = null
     editor.settle()
     mode = next
   }
@@ -59,6 +65,12 @@
     try {
       const file = await openTextFile()
       if (!file) return
+      if (isStd(file.name, file.contents)) {
+        // The work on screen stays as it is behind the report.
+        editor.settle()
+        imported = { name: file.name, report: reportOn(readStd(file.contents)) }
+        return
+      }
       const opened = openProject(file.contents)
       if (!opened.ok) {
         problem = opened.message
@@ -96,18 +108,21 @@
 
   function startBeam(beam: Beam) {
     problem = ''
+    imported = null
     fileNames.beam = defaultName('beam')
     beams.load(beam)
   }
 
   function startTruss(truss: Truss) {
     problem = ''
+    imported = null
     fileNames.truss = defaultName('truss')
     trusses.load(truss)
   }
 
   function startFrame(frame: Frame) {
     problem = ''
+    imported = null
     fileNames.frame = defaultName('frame')
     frames.load(frame)
   }
@@ -121,6 +136,8 @@
   }
 
   function keydown(event: KeyboardEvent) {
+    // The work behind a report cannot be seen, so nothing may change it.
+    if (imported) return
     // Leave fields to their own typing, undo and delete.
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return
     const key = event.key.toLowerCase()
@@ -153,15 +170,17 @@
     <button onclick={() => startFrame(emptyFrame())}>New frame</button>
   {/if}
   <button onclick={open}>Open</button>
-  <button onclick={save}>Save</button>
+  <button onclick={save} disabled={imported !== null}>Save</button>
   <span class="gap"></span>
   <span class="history">
-    <button onclick={() => editor.undo()} disabled={!editor.canUndo}>Undo</button>
-    <button onclick={() => editor.redo()} disabled={!editor.canRedo}>Redo</button>
+    <button onclick={() => editor.undo()} disabled={imported !== null || !editor.canUndo}>Undo</button>
+    <button onclick={() => editor.redo()} disabled={imported !== null || !editor.canRedo}>Redo</button>
   </span>
 </header>
 
-{#if mode === 'beam'}
+{#if imported}
+  <ImportReport {...imported} onclose={() => (imported = null)} />
+{:else if mode === 'beam'}
   <BeamWorkspace editor={beams} onpick={startBeam} {problem} ondismiss={() => (problem = '')} />
 {:else if mode === 'truss'}
   <TrussWorkspace editor={trusses} onpick={startTruss} {problem} ondismiss={() => (problem = '')} />

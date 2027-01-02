@@ -9,6 +9,7 @@ export interface TextFile {
 }
 
 const FILTERS = [{ name: 'S.T.R.U.T. file', extensions: [FILE_EXTENSION] }]
+const OPENED = [{ name: 'S.T.R.U.T. or .std file', extensions: [FILE_EXTENSION, 'std'] }]
 
 /** Asks for a file and reads it. Resolves to null if the person cancels. */
 export const openTextFile = (): Promise<TextFile | null> => (isTauri() ? openOnDesktop() : openInBrowser())
@@ -22,7 +23,7 @@ const baseName = (path: string) => path.split(/[\\/]/).at(-1)!
 async function openOnDesktop(): Promise<TextFile | null> {
   const { open } = await import('@tauri-apps/plugin-dialog')
   const { readTextFile } = await import('@tauri-apps/plugin-fs')
-  const path = await open({ filters: FILTERS })
+  const path = await open({ filters: OPENED })
   return path === null ? null : { name: baseName(path), contents: await readTextFile(path) }
 }
 
@@ -39,7 +40,7 @@ function openInBrowser(): Promise<TextFile | null> {
   return new Promise((resolve, reject) => {
     const input = document.createElement('input')
     input.type = 'file'
-    input.accept = `.${FILE_EXTENSION}`
+    input.accept = OPENED[0]!.extensions.map((extension) => `.${extension}`).join()
     input.oncancel = () => resolve(null)
     input.onchange = () => {
       const file = input.files?.[0]
