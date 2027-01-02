@@ -81,5 +81,12 @@ export const UNSUPPORTED: [Pattern, string][] = [
   ['CUT OFF', 'It is for vibration analysis.'],
 ]
 
+/**
+ * Commands not read whose own lines start with words, such as TYPE or YRANGE.
+ * After any other command, a line starting with a word the app does not know is
+ * a command of its own.
+ */
+export const WORDY: Pattern[] = ['DEFINE', 'FLOOR', 'ONEWAY', 'AREA', 'SPECTRUM']
+
 /** Blocks that may change the answer. */
 export const UNSUPPORTED_BLOCKS: Block[] = [['DEFINE REFERENCE', 'END DEFINE', 'It sets up loads used elsewhere.']]

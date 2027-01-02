@@ -1,6 +1,6 @@
 // Reads the text of a .std file into the general model. It never skips
 // anything silently: every command ends up as read, left out or not supported.
-import { BLOCKS, DESIGN, LEFT_OUT, UNSUPPORTED, UNSUPPORTED_BLOCKS, type Pattern } from './commands'
+import { BLOCKS, DESIGN, LEFT_OUT, UNSUPPORTED, UNSUPPORTED_BLOCKS, WORDY, type Pattern } from './commands'
 import { idIn, is, itemsOf, numberIn, readLines, wordsOf } from './lines'
 import {
   NONE,
@@ -94,8 +94,8 @@ class Reader {
   /** The lines of a plane file where joints first have a z, and first have none. */
   #withZ = 0
   #withoutZ = 0
-  /** Data lines after a command that was left out or is not supported. */
-  #isSkipping = false
+  /** A command that was left out or is not supported, whose data lines are passed over. */
+  #skipped: { note: Note; hasWords: boolean; lines: number } | null = null
   /** Inside a block that runs to its own END line. */
   #block: { command: string; line: number; end: Pattern } | null = null
   #isAnalysed = false
@@ -131,6 +131,12 @@ class Reader {
   #close() {
     if (this.#empty) this.#note('mistake', this.#empty.line, this.#empty.command, 'There is nothing under it.')
     this.#empty = null
+    // Lines passed over are counted, so that the report never hides any.
+    if (this.#skipped && this.#skipped.lines > 0) {
+      const { note, lines } = this.#skipped
+      note.text += lines === 1 ? ' The line under it was not read.' : ` The ${lines} lines under it were not read.`
+    }
+    this.#skipped = null
   }
 
   /** Runs a step, and notes what it refuses instead of stopping the whole file. */
@@ -167,8 +173,10 @@ class Reader {
       for (const item of itemsOf(text)) this.#try(line, this.#command, () => this.#data!(item, line))
       return
     }
-    // The data of a command already noted.
-    if (this.#isSkipping) return
+    if (this.#skipped && (isNumbered || this.#skipped.hasWords)) {
+      this.#skipped.lines++
+      return
+    }
     const command = words.slice(0, 3).join(' ').toUpperCase()
     if (this.#isAnalysed) {
       this.#skip('left out', line, command, 'It comes after the analysis.')
@@ -186,15 +194,14 @@ class Reader {
     this.#command = command
     this.#data = data
     this.#takesWords = takesWords
-    this.#isSkipping = false
     this.#note('read', line, command, '')
   }
 
-  #skip(kind: 'left out' | 'unsupported', line: number, command: string, why: string) {
+  #skip(kind: 'left out' | 'unsupported', line: number, command: string, why: string, hasWords = false) {
     this.#close()
     this.#note(kind, line, command, why)
     this.#data = null
-    this.#isSkipping = true
+    this.#skipped = { note: this.#notes.at(-1)!, hasWords, lines: 0 }
   }
 
   #start(words: string[], line: number) {
@@ -285,25 +292,22 @@ class Reader {
     const ignored = LEFT_OUT.find(([pattern]) => is2(pattern))
     if (ignored) {
       this.#skip('left out', line, nameOf(ignored[0]), ignored[1])
-      // What follows is not its data, so an unknown line after it must be noted.
-      this.#isSkipping = false
       return true
     }
     const refused = UNSUPPORTED.find(([pattern]) => is2(pattern))
     if (refused) {
-      this.#skip('unsupported', line, nameOf(refused[0]), refused[1])
+      this.#skip('unsupported', line, nameOf(refused[0]), refused[1], is(words[0], ...WORDY))
       return true
     }
     if (is(words[0], 'DEFINE')) {
-      this.#skip('unsupported', line, words.slice(0, 3).join(' ').toUpperCase(), 'The app does not read this definition.')
+      this.#skip('unsupported', line, words.slice(0, 3).join(' ').toUpperCase(), 'The app does not read this definition.', true)
       return true
     }
     const design = DESIGN.find((pattern) => is2(pattern))
     if (design) {
       const command = nameOf(design)
-      this.#skip('left out', line, command, 'It is design, which uses the results.')
-      // Before the analysis, a line the app does not know could be anything.
-      if (!this.#isAnalysed) this.#isSkipping = false
+      // Its settings start with words. Before the analysis, such a line could be anything.
+      this.#skip('left out', line, command, 'It is design, which uses the results.', this.#isAnalysed)
       if (is(words[0], 'SELECT')) this.#changedSince ??= { command, line }
       return true
     }

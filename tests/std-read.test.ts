@@ -315,7 +315,7 @@ describe('loads', () => {
     ])
   })
   it.each([
-    ['LOAD COMB SRSS 3\n1 1 2 1', '21: unsupported: LOAD COMBINATION: Only sums with factors are supported, not "SRSS".'],
+    ['LOAD COMB SRSS 3\n1 1 2 1', '21: unsupported: LOAD COMBINATION: Only sums with factors are supported, not "SRSS". The line under it was not read.'],
     ['LOAD COMB 3\n1 1.5 2', '21: mistake: LOAD COMBINATION: Combination 3 needs a factor after each load number.'],
     ['LOAD COMB 3\n1 1.5 9 1', '21: mistake: LOAD COMBINATION: Combination 3 uses load 9, which does not come before it.'],
     ['LOAD COMB 2\n1 1.5', '21: mistake: LOAD COMBINATION: Load 2 is given twice.'],
@@ -351,9 +351,19 @@ describe('units', () => {
 })
 
 describe('commands it does not act on', () => {
-  it('names an unknown command and its line, once', () => {
+  it('names every unknown command and its line, even after another that is not supported', () => {
+    const why = 'The app does not know this, so it may change the answer.'
     expect(problemsIn(readStd(fileWith({ model: 'MEMBER WOBBLE\n1 TO 2 0.5\nMORE 3' })))).toEqual([
-      '14: unsupported: MEMBER WOBBLE: The app does not know this, so it may change the answer.',
+      `14: unsupported: MEMBER WOBBLE: ${why} The line under it was not read.`,
+      `16: unsupported: MORE 3: ${why}`,
+    ])
+    expect(problemsIn(readStd(fileWith({ model: 'MEMBER OFFSETS\n1 START 0.1 0 0\n2 END 0.1 0 0\nMEMBER WOBBLE' })))).toEqual([
+      '14: unsupported: MEMBER OFFSET: Members that start away from their joints come in version 0.4. The 2 lines under it were not read.',
+      `17: unsupported: MEMBER WOBBLE: ${why}`,
+    ])
+    // A definition's own lines start with words, so they are counted instead.
+    expect(problemsIn(readStd(fileWith({ model: 'DEFINE WIND LOAD\nTYPE 1\nINT 1 1 HEIG 5 10' })))).toEqual([
+      '14: unsupported: DEFINE WIND LOAD: The app does not read this definition. The 2 lines under it were not read.',
     ])
   })
   it.each([
@@ -390,7 +400,7 @@ describe('commands it does not act on', () => {
   })
   it('refuses a change after the analysis, or a second analysis after sections are chosen', () => {
     expect(problemsIn(readStd(fileWith({ after: 'SUPPORTS\n1 PINNED' })))).toEqual([
-      '19: unsupported: SUPPORTS: It changes the model after the analysis.',
+      '19: unsupported: SUPPORTS: It changes the model after the analysis. The line under it was not read.',
     ])
     expect(problemsIn(readStd(fileWith({ after: 'PERFORM ANALYSIS' })))).toEqual([])
     expect(problemsIn(readStd(fileWith({ after: 'SELECT ALL\nPERFORM ANALYSIS' })))).toEqual([

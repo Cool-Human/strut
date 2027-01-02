@@ -262,3 +262,5 @@ Where the spec left room, the simplest reasonable option was chosen.
   come from STAAD's own tables.
 - **LIN, TRAP and UMOM loads, springs, offsets and partial releases are named and refused.**
 - **Later commands win.** A section, constant or support given twice takes the last one.
+- **The lines under a command that is not read are counted in the report**, and an unknown
+  command after one is named on its own. Nothing is passed over without being mentioned.
