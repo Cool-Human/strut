@@ -236,3 +236,11 @@ Where the spec left room, the simplest reasonable option was chosen.
   hand, instead of a tint. Very dense drawings keep the tint, which is quicker to draw.
 - **Axial diagrams keep red for compression and blue for tension**, as in trusses.
 - **`docs/screenshots/before/` holds the old look** for comparison. It can be deleted.
+
+# Opening .std files (v0.3)
+
+## Section units
+- **Frames show A in cm² and I in cm⁴, and still keep m² and m⁴.** Files and the solver do
+  not change, so old `.civ` files open with the same values and new ones open in version 0.2.
+- **Only frames changed.** ROADMAP.md keeps the Beam and Truss screens as they are, so beams
+  still take I in m⁴ and trusses A in mm².
