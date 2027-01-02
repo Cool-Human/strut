@@ -1,0 +1,44 @@
+name: Web version
+
+# Puts the web app on GitHub Pages each time main changes. Pages has to be turned
+# on once in the repository settings, with GitHub Actions as its source.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Let a deployment finish, so the site is never left half changed.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      # The solver is Rust, built to WebAssembly before tests and builds.
+      - run: rustup target add wasm32-unknown-unknown
+      - run: npm ci
+      # Only a version that passes its tests goes online.
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v4

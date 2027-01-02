@@ -19,7 +19,7 @@ The current scope is in `SPEC-STD.md` (v0.3, opening `.std` files). `SPEC.md` (b
 ## Structure
 - `crates/engine/`: the Rust engine. All solving arithmetic lives here: stiffness, sparse factorisation, stability, member forces. One model serves beams, trusses and frames. The buffer layouts are at the top of `lib.rs`
 - `src/solver/`: pure TypeScript, no UI or Tauri imports. Checks input, packs it for the engine, reads the answer, and writes diagrams and working in plain words
-- `src/std/`: reads `.std` files into a general 3D model. No UI, and nothing about beams, trusses or plane frames
+- `src/std/`: reads `.std` files. `read.ts` makes a general 3D model and knows nothing about plane frames, `report.ts` sums up what was found, and `toFrame.ts` turns a plane model into a frame. No UI
 - `src/ui/`: canvas and controls
 - `src/io/`: project save and load
 - `tests/`: solver verification. `tests/reference/` is the old TypeScript solver, kept only to compare against

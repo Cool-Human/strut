@@ -295,3 +295,11 @@ Where the spec left room, the simplest reasonable option was chosen.
   affects its own sag.
 - **Section sizes are asked for once, and nothing is filled in.** Table values have to come
   from the engineer.
+
+## Web version and releases
+- **The web version follows `main`, and is published only after its tests pass.** It is the
+  same app as on the desktop, and everything still runs on the person's own computer.
+- **Pages has to be turned on by hand once**, in the repository settings. The workflow cannot
+  do it.
+- **Releases are still made by hand.** `docs/RELEASING.md` lists the steps, now with the Linux
+  files.
