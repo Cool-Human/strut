@@ -1,10 +1,10 @@
 # Installing S.T.R.U.T.
 
-The installers are attached to each run of the Build workflow on the Actions page of this repository. See the [README](../README.md) for the link.
+Download an installer from the [Releases page](https://github.com/Cool-Human/strut/releases). Or use the [web version](https://cool-human.github.io/strut/), which needs no installing.
+
+Newer builds that are not released yet are attached to each run of the [Build workflow](https://github.com/Cool-Human/strut/actions/workflows/build.yml), under **Artifacts**. You need to be signed in to GitHub to download those, and each one arrives as a `.zip`.
 
 ## Opening the installers
-
-You need to be signed in to GitHub to download them. Each one arrives as a `.zip`, so unzip it first.
 
 The installers are not signed with a paid certificate, so Windows and macOS do not know who made them and will warn you. Only continue if you downloaded them from this repository.
 
@@ -24,7 +24,29 @@ If there is no **Run anyway** button, your Windows settings block unsigned apps 
 
 **Linux**
 
-Install the `.deb` or `.rpm` with your package manager. Or make the `.AppImage` executable and run it.
+These are for 64-bit Intel and AMD computers.
+
+- **Ubuntu, Debian and Linux Mint:** install the `.deb`. Change the version to the one you downloaded:
+
+```bash
+sudo apt install ./STRUT_0.3.0_amd64.deb
+```
+
+- **Fedora:** install the `.rpm`:
+
+```bash
+sudo dnf install ./STRUT-0.3.0-1.x86_64.rpm
+```
+
+- **Any other:** make the `.AppImage` executable, then run it:
+
+```bash
+chmod +x STRUT_0.3.0_amd64.AppImage
+```
+
+```bash
+./STRUT_0.3.0_amd64.AppImage
+```
 
 ## Building an installer yourself
 

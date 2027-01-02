@@ -57,9 +57,12 @@ npm run build    # web app into dist/
 
 For the desktop app, install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system, then run `npm run tauri dev`.
 
-## Installers
+## Using it
 
-Installers for Windows, macOS and Linux are attached to each run of the [Build workflow](.github/workflows/build.yml) on the Actions page, under Artifacts. They are not signed with a paid certificate. Read [docs/INSTALLING.md](docs/INSTALLING.md) before you open one.
+- In a browser, with nothing to install: https://cool-human.github.io/strut/
+- On your computer: download an installer for Windows, macOS or Linux from the [Releases page](https://github.com/Cool-Human/strut/releases). They are not signed with a paid certificate, so read [docs/INSTALLING.md](docs/INSTALLING.md) before you open one.
+
+[docs/RELEASING.md](docs/RELEASING.md) says how releases are made.
 
 ## Checking it
 
