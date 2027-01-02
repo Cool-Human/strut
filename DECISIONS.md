@@ -264,3 +264,9 @@ Where the spec left room, the simplest reasonable option was chosen.
 - **Later commands win.** A section, constant or support given twice takes the last one.
 - **The lines under a command that is not read are counted in the report**, and an unknown
   command after one is named on its own. Nothing is passed over without being mentioned.
+
+## Import report
+- **Opening a `.std` file always shows its report first**, in place of the workspace. The work
+  behind it is untouched, and cannot be changed by a stray key while the report is up.
+- **The report lists what stops the file first**, then what to check, what was left out and
+  what was read, each with its line number. The same finding on several lines is listed once.
