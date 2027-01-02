@@ -1,4 +1,4 @@
-import { allFinite, FAILED, held, pack, POINT, readOutput, showsInMm, solveJob, UNIFORM, type Job } from './job'
+import { allFinite, FAILED, held, MOMENT, pack, POINT, readOutput, showsInMm, solveJob, UNIFORM, type Job } from './job'
 import type {
   Frame,
   FrameBar,
@@ -12,22 +12,27 @@ import type {
   SolvedFrameBar,
 } from './frameTypes'
 import { evaluate } from './diagrams'
-import { checkLayout, direction, isTooFar, list, TOO_LARGE } from './layout'
+import { barName, checkLayout, direction, isTooFar, list, TOO_LARGE } from './layout'
 import type { Problem } from './types'
 
 /** The loads on one member, resolved along it and to its left. */
 export interface MemberLoads {
   /** `a` is measured from the member's start. */
   points: { a: number; along: number; across: number }[]
-  /** Uniform loads, kN/m. */
+  /** Uniform loads over the whole member, kN/m. */
   along: number
   across: number
+  /** Uniform loads from `a` to `b`, kN/m. */
+  parts: { a: number; b: number; along: number; across: number }[]
+  /** kN·m, anticlockwise positive. */
+  moments: { a: number; moment: number }[]
 }
 
 /** A member as read, with what is needed to solve it. */
 export interface Bar {
   start: string
   end: string
+  name?: string
   length: number
   cos: number
   sin: number
@@ -113,8 +118,8 @@ export function prepareFrame(frame: Frame, choice: LoadChoice): Problem | Job<Fr
         const [x0, x1, V0, M0, slope0, y0, w, N0, p, u0] = solved.segment(first + k) as unknown as number[]
         return { x0: x0!, x1: x1!, V0: V0!, M0: M0!, slope0: slope0!, y0: y0!, w: w!, N0: N0!, p: p!, u0: u0! }
       })
-      const { start, end, EA, EI, releaseStart, releaseEnd } = bar
-      return { start, end, length, cos, sin, EA, EI, releaseStart, releaseEnd, segments }
+      const { start, end, name, EA, EI, releaseStart, releaseEnd } = bar
+      return { start, end, ...(name !== undefined && { name }), length, cos, sin, EA, EI, releaseStart, releaseEnd, segments }
     })
     const { movements, reactions: held3 } = solved
     const reactions = joints.flatMap(({ name, support }, n): FrameReaction[] =>
@@ -165,6 +170,7 @@ function chosenLoads({ cases, combinations }: Frame, { kind, index }: LoadChoice
     const factor = factors[n] ?? 0
     if (factor === 0) return []
     return loads.map((load): FrameLoad => {
+      if (load.type === 'moment') return { ...load, moment: load.moment * factor }
       const scaled = { ...load, right: load.right * factor, down: load.down * factor }
       return scaled.type === 'joint' ? { ...scaled, moment: scaled.moment * factor } : scaled
     })
@@ -179,7 +185,7 @@ function checkGroups(members: FrameBar[], groups: MemberGroup[]): string | null 
     }
   }
   const stray = members.find((member) => !groups.some((group) => group.name === member.group))
-  return stray ? `Member ${stray.from}${stray.to} has no group. Choose one.` : null
+  return stray ? `Member ${barName(stray)} has no group. Choose one.` : null
 }
 
 export function readBar(member: FrameBar, joints: FrameJoint[], indexOf: Map<string, number>, groups: MemberGroup[]): Bar {
@@ -195,6 +201,7 @@ export function readBar(member: FrameBar, joints: FrameJoint[], indexOf: Map<str
   return {
     start: start.name,
     end: end.name,
+    name: member.name,
     ...direction(start, end),
     // GPa = 10⁶ kN/m²
     EA: E * 1e6 * A,
@@ -202,7 +209,7 @@ export function readBar(member: FrameBar, joints: FrameJoint[], indexOf: Map<str
     releaseStart: swapped ? member.releaseTo : member.releaseFrom,
     releaseEnd: swapped ? member.releaseFrom : member.releaseTo,
     dofs: [3 * i, 3 * i + 1, 3 * i + 2, 3 * j, 3 * j + 1, 3 * j + 2],
-    loads: { points: [], along: 0, across: 0 },
+    loads: { points: [], along: 0, across: 0, parts: [], moments: [] },
   }
 }
 
@@ -228,7 +235,12 @@ export function applyLoads(
     return i === undefined || j === undefined ? undefined : barOn.get(i * count + j)
   }
   for (const load of loads) {
-    const sizes = load.type === 'joint' ? [load.right, load.down, load.moment] : [load.right, load.down]
+    const sizes =
+      load.type === 'joint'
+        ? [load.right, load.down, load.moment]
+        : load.type === 'moment'
+          ? [load.moment]
+          : [load.right, load.down]
     const n = load.type === 'joint' ? undefined : barBetween(load.from, load.to)
     const bar = n === undefined ? undefined : bars[n]
     if (load.type === 'joint' ? !indexOf.has(load.joint) : !bar) {
@@ -237,21 +249,41 @@ export function applyLoads(
     if (!sizes.every(Number.isFinite)) return 'A load has no size. Enter a number.'
     if (load.type === 'joint' || n === undefined || !bar) continue
 
+    const named = () => barName({ name: bar.name, from: load.from, to: load.to })
+    const isOnBar = (at: number) => at >= -1e-9 && at <= bar.length + 1e-9
+    /** A distance from the `from` joint, as a distance from the member's start. */
+    const place = (at: number) => {
+      const a = load.from === bar.start ? at : bar.length - at
+      // Rounding must not leave a sliver of member beside an end.
+      return a < 1e-9 ? 0 : a > bar.length - 1e-9 ? bar.length : a
+    }
+    const places = load.type === 'uniform' ? [] : load.type === 'part' ? [load.start, load.end] : [load.at]
+    if (!places.every(isOnBar)) return `A load on ${named()} is not on the member.`
+
+    if (load.type === 'moment') {
+      const a = place(load.at)
+      bar.loads.moments.push({ a, moment: load.moment })
+      each([n, MOMENT, a, 0, 0, 0, load.moment])
+      continue
+    }
     const along = load.right * bar.cos - load.down * bar.sin
     const across = -load.right * bar.sin - load.down * bar.cos
     if (load.type === 'uniform') {
       bar.loads.along += along
       bar.loads.across += across
       each([n, UNIFORM, 0, bar.length, load.right, -load.down, 0])
-      continue
+    } else if (load.type === 'part') {
+      if (!(load.end > load.start)) return `A load on ${named()} must end further along than it starts.`
+      // The engine wants the nearer end to the member's start first.
+      const ends = [place(load.start), place(load.end)]
+      const [a, b] = [Math.min(...ends), Math.max(...ends)]
+      bar.loads.parts.push({ a, b, along, across })
+      each([n, UNIFORM, a, b, load.right, -load.down, 0])
+    } else {
+      const a = place(load.at)
+      bar.loads.points.push({ a, along, across })
+      each([n, POINT, a, 0, load.right, -load.down, 0])
     }
-    if (!(load.at >= -1e-9 && load.at <= bar.length + 1e-9)) return `A load on ${load.from}${load.to} is not on the member.`
-    let a = load.from === bar.start ? load.at : bar.length - load.at
-    // Rounding must not leave a sliver of member beside an end.
-    if (a < 1e-9) a = 0
-    if (a > bar.length - 1e-9) a = bar.length
-    bar.loads.points.push({ a, along, across })
-    each([n, POINT, a, 0, load.right, -load.down, 0])
   }
   return null
 }

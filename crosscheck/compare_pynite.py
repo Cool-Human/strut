@@ -79,7 +79,9 @@ class Check:
         out = {}
         for kind, pairs in self.pairs.items():
             size = max(max(abs(a), abs(b)) for a, b, _ in pairs)
-            if size < 1e-12:
+            # Where every value is zero there is only rounding to compare. Forces are in
+            # kN and come from larger ones, so their rounding is larger than a movement's.
+            if size < (1e-12 if kind in ("movement", "turn") else 1e-9):
                 out[kind] = (0.0, "")
                 continue
             out[kind] = max((abs(a - b) / size, f"{where}: app {a:.9g}, other {b:.9g}") for a, b, where in pairs)
@@ -167,11 +169,19 @@ def plane(case, joints, bars, loads, sections):
         if load["type"] == "uniform":
             m.add_member_dist_load(f"M{k}", "FX", load["right"], load["right"])
             m.add_member_dist_load(f"M{k}", "FY", -load["down"], -load["down"])
+            continue
+        # Distances are from the load's own `from`, which may be the far end here.
+        length = math.dist(place[load["from"]], place[load["to"]])
+        along = (lambda d: d) if bars[k][0] == load["from"] else (lambda d: length - d)
+        if load["type"] == "part":
+            x1, x2 = sorted((along(load["start"]), along(load["end"])))
+            m.add_member_dist_load(f"M{k}", "FX", load["right"], load["right"], x1, x2)
+            m.add_member_dist_load(f"M{k}", "FY", -load["down"], -load["down"], x1, x2)
+        elif load["type"] == "moment":
+            m.add_member_pt_load(f"M{k}", "MZ", load["moment"], along(load["at"]))
         else:
-            length = math.dist(place[load["from"]], place[load["to"]])
-            at = load["at"] if bars[k][0] == load["from"] else length - load["at"]
-            m.add_member_pt_load(f"M{k}", "FX", load["right"], at)
-            m.add_member_pt_load(f"M{k}", "FY", -load["down"], at)
+            m.add_member_pt_load(f"M{k}", "FX", load["right"], along(load["at"]))
+            m.add_member_pt_load(f"M{k}", "FY", -load["down"], along(load["at"]))
     return m
 
 

@@ -34,7 +34,7 @@ describe('the SPEC-FRAMES cases as .std files', () => {
     expect(model.title).toBe('SPEC-FRAMES case 1, cantilever column')
     expect(places(model)).toEqual({ 1: [0, 0, 0], 2: [0, 3, 0] })
     expect(model.members[0]).toMatchObject({ id: 1, start: 1, end: 2, E: 2e8, density: 76.8195, isTruss: false })
-    expect(model.supports).toEqual([{ joint: 1, held: [true, true, true, true, true, true] }])
+    expect(model.supports).toEqual([{ joint: 1, line: 26, held: [true, true, true, true, true, true] }])
     expect(model.cases).toEqual([
       { id: 1, title: 'PUSH AT THE TOP', line: 27, loads: [{ type: 'joint', line: 29, joint: 2, force: [10, 0, 0], moment: [0, 0, 0] }] },
     ])

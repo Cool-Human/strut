@@ -34,7 +34,8 @@
                   </tr>
                 </thead>
                 <tbody>
-                  {#each block.rows as row (row.name)}
+                  <!-- Not keyed by name: a member's own name may match another's joints. -->
+                  {#each block.rows as row, r (r)}
                     <tr>
                       <th scope="row">{@render rich(row.name)}</th>
                       {#each row.cells as cell, c (c)}<td>{cell}</td>{/each}

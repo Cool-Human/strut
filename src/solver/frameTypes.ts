@@ -33,6 +33,8 @@ export interface FrameBar {
   /** A released end is a hinge: it carries no moment. */
   releaseFrom: boolean
   releaseTo: boolean
+  /** From an opened file, such as M12. Without one, a member goes by its joints. */
+  name?: string
 }
 
 export interface MemberGroup {
@@ -62,6 +64,10 @@ export type FrameLoad =
   | { type: 'point'; from: string; to: string; at: number; right: number; down: number }
   /** kN per metre of member, over its whole length. */
   | { type: 'uniform'; from: string; to: string; right: number; down: number }
+  /** kN per metre of member, between two distances from its `from` joint, in m. */
+  | { type: 'part'; from: string; to: string; start: number; end: number; right: number; down: number }
+  /** kN·m, anticlockwise positive. `at` is measured as for a point load. */
+  | { type: 'moment'; from: string; to: string; at: number; moment: number }
 
 /** Which loads to solve for: one case, or one combination. */
 export type LoadChoice = { kind: 'case' | 'combination'; index: number }
@@ -83,6 +89,8 @@ export interface SolvedFrameBar {
   /** The ends as read: left to right, or bottom to top. */
   start: string
   end: string
+  /** The member's own name, if it has one. */
+  name?: string
   length: number
   /** Unit direction from start to end. */
   cos: number

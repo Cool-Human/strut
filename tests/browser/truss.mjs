@@ -242,6 +242,8 @@ try {
     await button('New truss').click()
     await mode('Beam').click()
     await openFile(first.path)
+    // The beam on screen has results too, so wait for what only a truss has.
+    await members.waitFor()
     await results.waitFor()
     assert.equal(await mode('Truss').getAttribute('aria-pressed'), 'true', 'switches to the file’s kind')
     assert.deepEqual([await words(joints), await words(members), await words(results)], before)

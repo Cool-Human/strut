@@ -270,3 +270,28 @@ Where the spec left room, the simplest reasonable option was chosen.
   behind it is untouched, and cannot be changed by a stray key while the report is up.
 - **The report lists what stops the file first**, then what to check, what was left out and
   what was read, each with its line number. The same finding on several lines is listed once.
+
+## Plane files as frames
+- **A plane file opens in Frame mode**, where it can be read, edited and saved as a `.civ`
+  file. The `.std` file itself is never written to.
+- **Joint 12 is called J12 and member 5 is called M5**, so results can be found by number.
+- **Frames can now hold a load on part of a member and a moment on a member.** The engine had
+  both. They come only from opened files: there is no button to add one.
+- **Frames with either, or with named members, are saved as file version 4.** Any other
+  frame is still saved as version 3, which version 0.2.0 opens.
+- **Shear deformation is a note, not a reason to refuse.** STAAD includes it by default for
+  sections with a depth and for table sections. Refusing those would refuse most real files,
+  and ROADMAP.md puts shear deformation in version 0.4. The report says which files are
+  affected and how to compare like for like.
+- **Local y points up on a member drawn either way.** On an upright member local z stays along
+  global Z. This follows the help pages for a BETA of 0.
+- **A projected load's distances are measured along the member**, as the help pages say for
+  the same load entered on screen.
+- **A support held sideways only, or free to slide but not turn, is refused.** Frames have no
+  such support.
+- **Joints that join nothing are left out with a note.** Two members between the same two
+  joints are refused.
+- **A truss member with no I gets a large one.** It is hinged at both ends, so this only
+  affects its own sag.
+- **Section sizes are asked for once, and nothing is filled in.** Table values have to come
+  from the engineer.

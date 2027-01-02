@@ -1,7 +1,7 @@
 // Trusses in .civ files. They need file version 2. Beams are still written as
 // version 1, so older copies of the app can open them.
 import type { Bar, Beam, Frame, Joint, Truss } from '../solver'
-import { FRAME_FILE_VERSION, readFrame } from './frameFile'
+import { FRAME_FILE_VERSION, NEWER_FRAME_FILE_VERSION, readFrame } from './frameFile'
 import { fromFile, isName, isRecord, numbers } from './project'
 
 export const TRUSS_FILE_VERSION = 2
@@ -24,7 +24,8 @@ export function openProject(contents: string): OpenedProject {
     const truss = readTruss(data.truss)
     return truss ? { ok: true, kind: 'truss', truss } : { ok: false, message: DAMAGED }
   }
-  if (isRecord(data) && data.version === FRAME_FILE_VERSION && 'frame' in data) {
+  const isFrame = (version: unknown) => version === FRAME_FILE_VERSION || version === NEWER_FRAME_FILE_VERSION
+  if (isRecord(data) && isFrame(data.version) && 'frame' in data) {
     const frame = readFrame(data.frame)
     return frame ? { ok: true, kind: 'frame', frame } : { ok: false, message: DAMAGED }
   }

@@ -227,7 +227,9 @@ export function readingPosition(
 
 /** What the pointer reads x m along a member. */
 export function readingText(member: SolvedFrameBar, from: string, view: Diagram | 'deflected', x: number): { words: string; where: string } {
-  const where = `${format(fromDistance(member, from, x))} m from ${from}`
+  const place = `${format(fromDistance(member, from, x))} m from ${from}`
+  // A member with a name of its own is named, so it can be looked up in the list.
+  const where = member.name === undefined ? place : `${member.name}, ${place}`
   if (view === 'deflected') {
     const { right, up } = movementAt(member, x)
     return { words: movementText(right, up), where }

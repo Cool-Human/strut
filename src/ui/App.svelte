@@ -6,8 +6,10 @@
   import { openProject, trussToFile } from '../io/trussFile'
   import type { Beam, Frame, Truss } from '../solver'
   import { list } from '../solver/layout'
+  import type { StdModel } from '../std/model'
   import { readStd } from '../std/read'
   import { isStd, reportOn, type StdReport } from '../std/report'
+  import { sectionsToAsk, toFrame, type Sizes } from '../std/toFrame'
   import { solveInBackground } from './background'
   import BeamWorkspace from './BeamWorkspace.svelte'
   import { emptyBeam } from './edits'
@@ -50,8 +52,16 @@
     frame: defaultName('frame'),
   })
   let problem = $state('')
-  /** A .std file just read. Its report is shown in place of the workspace. */
-  let imported = $state.raw<{ name: string; report: StdReport } | null>(null)
+  interface Imported {
+    name: string
+    report: StdReport
+    /** The model, if it can be opened and has not been yet. */
+    model: StdModel | null
+  }
+  /** A .std file whose report is shown in place of the workspace. */
+  let imported = $state.raw<Imported | null>(null)
+  /** The .std file the frame came from, until another frame is loaded. */
+  let source = $state.raw<{ imported: Imported; generation: number } | null>(null)
 
   function choose(next: Mode) {
     problem = ''
@@ -68,7 +78,7 @@
       if (isStd(file.name, file.contents)) {
         // The work on screen stays as it is behind the report.
         editor.settle()
-        imported = { name: file.name, report: reportOn(readStd(file.contents)) }
+        imported = importStd(file.name, file.contents)
         return
       }
       const opened = openProject(file.contents)
@@ -84,6 +94,27 @@
     } catch {
       problem = 'That file could not be read.'
     }
+  }
+
+  function importStd(name: string, contents: string): Imported {
+    const file = readStd(contents)
+    const { model } = file
+    const isPlane = file.isWhole && model.type === 'PLANE'
+    // The sizes asked for change no note, so what stands in the way shows before they are typed.
+    const notes = isPlane ? [...file.notes, ...toFrame(model, new Map()).notes] : file.notes
+    const report = reportOn({ model, notes })
+    const canOpen = isPlane && report.unsupported.length + report.mistakes.length === 0
+    return { name, report, model: canOpen ? model : null }
+  }
+
+  function openModel({ name, report, model }: Imported, sizes: Map<string, Sizes>) {
+    const frame = model && toFrame(model, sizes).frame
+    if (!frame) return
+    choose('frame')
+    frames.open(frame)
+    // Saved as a new file, never over the .std file.
+    fileNames.frame = `${name.replace(/\.std$/i, '')}.${FILE_EXTENSION}`
+    source = { imported: { name, report, model: null }, generation: frames.generation }
   }
 
   async function save() {
@@ -171,6 +202,9 @@
   {/if}
   <button onclick={open}>Open</button>
   <button onclick={save} disabled={imported !== null}>Save</button>
+  {#if source && !imported && mode === 'frame' && frames.generation === source.generation}
+    <button onclick={() => (imported = source!.imported)}>Import report</button>
+  {/if}
   <span class="gap"></span>
   <span class="history">
     <button onclick={() => editor.undo()} disabled={imported !== null || !editor.canUndo}>Undo</button>
@@ -179,7 +213,16 @@
 </header>
 
 {#if imported}
-  <ImportReport {...imported} onclose={() => (imported = null)} />
+  {const shown = $derived(imported!)}
+  {#key shown}
+    <ImportReport
+      name={shown.name}
+      report={shown.report}
+      asks={shown.model ? sectionsToAsk(shown.model) : []}
+      onopen={shown.model ? (sizes) => openModel(shown, sizes) : null}
+      onclose={() => (imported = null)}
+    />
+  {/key}
 {:else if mode === 'beam'}
   <BeamWorkspace editor={beams} onpick={startBeam} {problem} ondismiss={() => (problem = '')} />
 {:else if mode === 'truss'}

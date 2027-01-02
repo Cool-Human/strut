@@ -134,6 +134,7 @@ function totalLoad(frame: Frame, loads: FrameLoad[]) {
       size = 1
       moment += load.moment
     } else {
+      if (load.type === 'part' || load.type === 'moment') throw new Error('not in these frames')
       const from = places.get(load.from)!
       const to = places.get(load.to)!
       const length = Math.hypot(to.x - from.x, to.y - from.y)

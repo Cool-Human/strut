@@ -13,6 +13,9 @@ import { sum } from './reference/writing'
 import { localStiffness, readBar, rotation } from './reference/frame'
 import { direction } from './reference/layout'
 
+/** The old solver came before loads on part of a member, which these frames do not have. */
+const asOld = (frame: Frame) => frame as Parameters<typeof old.solveFrame>[0]
+
 type Random = () => number
 
 /** The same numbers every run. */
@@ -244,7 +247,7 @@ function checkTruss(label: string, truss: Truss) {
 }
 
 function checkFrame(label: string, frame: Frame, choice: LoadChoice) {
-  const a = old.solveFrame(frame, choice)
+  const a = old.solveFrame(asOld(frame), choice)
   const b = solveFrame(frame, choice)
   count(a)
   sizes.push([label, a.ok ? frame.members.length : 0])
@@ -458,8 +461,8 @@ describe('the engine agrees with the reference solver', () => {
       const [c, d] = [old.solveTruss(truss), solveTruss(truss)]
       if (c.ok && d.ok) same(`truss ${n}`, old.explainTruss(truss, c), explainTruss(truss, d))
       const { frame, choice } = frameOf(next, whole(next, 1, 12))
-      const [e, f] = [old.solveFrame(frame, choice), solveFrame(frame, choice)]
-      if (e.ok && f.ok) same(`frame ${n}`, old.explainFrame(frame, choice, e), explainFrame(frame, choice, f))
+      const [e, f] = [old.solveFrame(asOld(frame), choice), solveFrame(frame, choice)]
+      if (e.ok && f.ok) same(`frame ${n}`, old.explainFrame(asOld(frame), choice, e), explainFrame(frame, choice, f))
     }
     console.info(`working: ${differing.length} of ${compared} differ`)
     expect(differing.slice(0, 20)).toEqual([])
