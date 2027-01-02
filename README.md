@@ -10,9 +10,9 @@ Structural Toolkit for Review, Understanding and Testing: a lightweight, open-so
 
 Choose Beam, Truss or Frame at the top of the screen. Each one has Show me how, which shows the working behind the answer.
 
-- Beam: straight beams with one or more spans, with supports, loads and applied moments.
-- Truss: pin-jointed 2D trusses drawn on a grid, with member forces marked tension or compression.
-- Frame: rigid-jointed 2D frames with hinges, named load cases and combinations.
+- Beam: straight beams with one or more spans. Gives reactions, shear, moment and deflection.
+- Truss: pin-jointed 2D trusses drawn on a grid. Gives reactions, deflection, and member forces marked tension or compression.
+- Frame: rigid-jointed 2D frames with hinges, named load cases and combinations. Gives reactions, axial force, shear, moment and deflection.
 
 Frames leave out design checks, a section library, 3D, self-weight, P-delta and dynamics. Enter self-weight as a load.
 
@@ -29,7 +29,13 @@ Files are saved as `.civ` files. The app makes no network calls and has no accou
 | Bending moment | kN·m | Sagging, drawn on the tension side (below the beam) |
 | Member force | kN | Tension |
 
-Horizontal loads and reactions are positive to the right. Frame members are read from their left end, or from the bottom if vertical. Moment is positive with tension on the underside, or the right side if vertical.
+| Section | Beam | Truss | Frame |
+|---|---|---|---|
+| E | GPa | GPa | GPa |
+| A | not used | mm² | m² |
+| I | m⁴ | not used | m⁴ |
+
+Horizontal loads and reactions are positive to the right. Frame members are read from their left end, or from the bottom if vertical. Moment is positive with tension on the underside, or the right side if vertical. Shear is positive when the force on the part already passed acts towards the member's upper side, or its left side if vertical.
 
 ## Running from source
 
