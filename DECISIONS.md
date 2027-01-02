@@ -244,3 +244,21 @@ Where the spec left room, the simplest reasonable option was chosen.
   not change, so old `.civ` files open with the same values and new ones open in version 0.2.
 - **Only frames changed.** ROADMAP.md keeps the Beam and Truss screens as they are, so beams
   still take I in m⁴ and trusses A in mm².
+
+## Reading .std files
+- **The format was learned from the public help pages, and every sample file is our own.**
+  The pages could only be read through a web search, because this project's build machine
+  cannot reach them. Where they did not settle a point, the reader refuses it.
+- **An unknown command stops the model being solved.** So does a command with nothing under
+  it, a file with no FINISH, and a block closed by another block's END.
+- **The reader carries on after a mistake**, so one reading lists everything.
+- **Numbers in a range need not all exist, but a number written on its own must.** The help
+  pages do not say what STAAD does with a missing one.
+- **Joints and members made by REPEAT are not read.** Files saved from the STAAD screens list
+  them all.
+- **A section's sizes come from YD and ZD only where AX or IZ are not given.** T and trapezium
+  shapes need AX and IZ.
+- **Built-in material names such as E STEEL are refused**, because their values would have to
+  come from STAAD's own tables.
+- **LIN, TRAP and UMOM loads, springs, offsets and partial releases are named and refused.**
+- **Later commands win.** A section, constant or support given twice takes the last one.
