@@ -16,6 +16,8 @@ Choose Beam, Truss or Frame at the top of the screen. Each one has Show me how, 
 
 Frames leave out design checks, a section library, 3D, self-weight, P-delta and dynamics. Enter self-weight as a load.
 
+Open also takes `.std` files. A report says what was read and what is not supported. Plane files then open as frames. Files that hold anything unsupported that could change the answer, and 3D files, are reported but not solved. No comparison with STAAD has been made yet.
+
 Files are saved as `.civ` files. The app makes no network calls and has no accounts or telemetry.
 
 ## Signs and units

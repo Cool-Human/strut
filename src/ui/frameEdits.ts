@@ -14,6 +14,9 @@ import { jointAt, type Part, type Point } from './trussEdits'
 export type JointLoad = Extract<FrameLoad, { type: 'joint' }>
 export type PointLoad = Extract<FrameLoad, { type: 'point' }>
 export type UniformLoad = Extract<FrameLoad, { type: 'uniform' }>
+export type PartLoad = Extract<FrameLoad, { type: 'part' }>
+export type MomentLoad = Extract<FrameLoad, { type: 'moment' }>
+export type MemberLoad = Exclude<FrameLoad, JointLoad>
 
 export const emptyFrame = (): Frame => ({
   joints: [],
@@ -35,7 +38,7 @@ export const hasPart = (frame: Frame, part: Part): boolean =>
     : frame.members.some((bar) => joins(bar, part.from, part.to))
 
 /** Whether a load is on this member. Loads name it in the member's own order. */
-export const isOn = (load: FrameLoad, from: string, to: string): load is PointLoad | UniformLoad =>
+export const isOn = (load: FrameLoad, from: string, to: string): load is MemberLoad =>
   load.type !== 'joint' && load.from === from && load.to === to
 
 const lengthBetween = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y)
@@ -64,15 +67,16 @@ export function addJoint(frame: Frame, { x, y }: Point): { frame: Frame; name: s
   const split = frame.members.filter((bar) =>
     isBetween(joint, jointNamed(frame, bar.from)!, jointNamed(frame, bar.to)!),
   )
-  // The outer ends keep their releases. The new ends are rigid.
-  const members = frame.members.flatMap((bar): FrameBar[] =>
-    split.includes(bar)
-      ? [
-          { ...bar, to: name, releaseTo: false },
-          { ...bar, from: name, releaseFrom: false },
-        ]
-      : [bar],
-  )
+  // The outer ends keep their releases. The new ends are rigid. A member's own
+  // name stays with its first part, as no two members may share one.
+  const members = frame.members.flatMap((bar): FrameBar[] => {
+    if (!split.includes(bar)) return [bar]
+    const { name: _, ...unnamed } = bar
+    return [
+      { ...bar, to: name, releaseTo: false },
+      { ...unnamed, from: name, releaseFrom: false },
+    ]
+  })
   const cases = inEveryCase(frame, (loads) =>
     split.reduce((all, bar) => {
       const start = jointNamed(frame, bar.from)!
@@ -86,10 +90,11 @@ export function addJoint(frame: Frame, { x, y }: Point): { frame: Frame; name: s
 
 /** Moves a member's loads onto the two halves made by a new joint. */
 function splitLoads(loads: FrameLoad[], { from, to }: FrameBar, name: string, first: number, second: number) {
-  const atJoint: PointLoad[] = []
+  const atJoint: (PointLoad | MomentLoad)[] = []
   const split = loads.flatMap((load): FrameLoad[] => {
     if (!isOn(load, from, to)) return [load]
     if (load.type === 'uniform') return [{ ...load, to: name }, { ...load, from: name }]
+    if (load.type === 'part') return splitPart(load, name, first, second)
     if (Math.abs(load.at - first) < 1e-6) {
       atJoint.push(load)
       return []
@@ -98,18 +103,45 @@ function splitLoads(loads: FrameLoad[], { from, to }: FrameBar, name: string, fi
       ? [{ ...load, to: name, at: along(load.at, first) }]
       : [{ ...load, from: name, at: along(load.at - first, second) }]
   })
-  return atJoint.reduce((all, { right, down }) => addToJoint(all, name, right, down), split)
+  return atJoint.reduce(
+    (all, load) =>
+      load.type === 'moment'
+        ? addToJoint(all, name, 0, 0, load.moment)
+        : addToJoint(all, name, load.right, load.down),
+    split,
+  )
+}
+
+/** The stretches of a load on part of a member that fall on each half. */
+function splitPart(load: PartLoad, name: string, first: number, second: number): PartLoad[] {
+  const { start, end } = load
+  // One typed the wrong way round stays whole, so the app can still say so.
+  const isBackwards = !(end > start)
+  const halves: PartLoad[] = []
+  if (isBackwards ? start < first : start < first - 1e-6) {
+    halves.push({ ...load, to: name, start: along(start, first), end: end > first - 1e-6 ? first : along(end, first) })
+  }
+  if (isBackwards ? start >= first : end > first + 1e-6) {
+    halves.push({
+      ...load,
+      from: name,
+      start: start < first + 1e-6 ? 0 : along(start - first, second),
+      // Rounding must not leave a sliver of member beyond the load.
+      end: end - first > second - 1e-6 ? second : along(end - first, second),
+    })
+  }
+  return halves
 }
 
 /** Adds forces to a joint's load, which is one per case. */
-function addToJoint(loads: FrameLoad[], joint: string, right: number, down: number): FrameLoad[] {
+function addToJoint(loads: FrameLoad[], joint: string, right: number, down: number, moment = 0): FrameLoad[] {
   const old = loads.find((load): load is JointLoad => load.type === 'joint' && load.joint === joint)
   return withJointLoad(loads, {
     type: 'joint',
     joint,
     right: (old?.right ?? 0) + right,
     down: (old?.down ?? 0) + down,
-    moment: old?.moment ?? 0,
+    moment: (old?.moment ?? 0) + moment,
   })
 }
 
@@ -132,8 +164,8 @@ export function addMember(frame: Frame, from: string, to: string, group: string)
 }
 
 /**
- * Sets a typed position. Point loads on members that change length keep their
- * share of the length.
+ * Sets a typed position. Loads placed along members that change length keep
+ * their share of the length.
  */
 export function setJointPlace(frame: Frame, name: string, changes: Partial<Point>): Frame {
   const joints = frame.joints.map((joint) => (joint.name === name ? { ...joint, ...changes } : joint))
@@ -141,12 +173,16 @@ export function setJointPlace(frame: Frame, name: string, changes: Partial<Point
   const touching = frame.members.filter((bar) => bar.from === name || bar.to === name)
   const cases = inEveryCase(frame, (loads) =>
     loads.map((load) => {
-      if (load.type !== 'point' || !touching.some((bar) => isOn(load, bar.from, bar.to))) return load
+      if (load.type === 'joint' || load.type === 'uniform') return load
+      if (!touching.some((bar) => isOn(load, bar.from, bar.to))) return load
       const before = memberLength(frame, load.from, load.to)
       const after = memberLength(moved, load.from, load.to)
       if (Math.abs(after - before) < 1e-9 || after < 1e-9) return load
       // A member typed to no length on the way has lost its share, so keep the distance.
-      return { ...load, at: along(before < 1e-9 ? load.at : (load.at * after) / before, after) }
+      const scaled = (at: number) => along(before < 1e-9 ? at : (at * after) / before, after)
+      return load.type === 'part'
+        ? { ...load, start: scaled(load.start), end: scaled(load.end) }
+        : { ...load, at: scaled(load.at) }
     }),
   )
   return { ...moved, cases }
@@ -231,20 +267,31 @@ export function totalLoads(loads: FrameLoad[]): FrameLoad[] {
     const key = load.type === 'joint' ? `joint ${load.joint}` : `${load.type} ${load.from} ${load.to}`
     const same = at.get(key) ?? []
     at.set(key, same)
-    const found = same.find((n) => {
-      const other = totals[n]!
-      return load.type !== 'point' || (other.type === 'point' && Math.abs(other.at - load.at) < 1e-6)
-    })
+    const found = same.find((n) => isSamePlace(totals[n]!, load))
     if (found === undefined) {
       same.push(totals.push(load) - 1)
       continue
     }
-    const old = totals[found]!
-    const sum = { ...old, right: old.right + load.right, down: old.down + load.down }
-    totals[found] =
-      sum.type === 'joint' && load.type === 'joint' ? { ...sum, moment: sum.moment + load.moment } : sum
+    totals[found] = added(totals[found]!, load)
   }
   return totals
+}
+
+const isNear = (a: number, b: number) => Math.abs(a - b) < 1e-6
+
+/** For two loads of one type on one joint or member: whether they act in one place. */
+function isSamePlace(a: FrameLoad, b: FrameLoad): boolean {
+  if (a.type === 'point' || a.type === 'moment') return 'at' in b && isNear(a.at, b.at)
+  if (a.type === 'part') return b.type === 'part' && isNear(a.start, b.start) && isNear(a.end, b.end)
+  return true
+}
+
+/** The first load with the second's size added to it. */
+function added(old: FrameLoad, load: FrameLoad): FrameLoad {
+  if (old.type === 'moment') return load.type === 'moment' ? { ...old, moment: old.moment + load.moment } : old
+  if (load.type === 'moment') return old
+  const sum = { ...old, right: old.right + load.right, down: old.down + load.down }
+  return sum.type === 'joint' && load.type === 'joint' ? { ...sum, moment: sum.moment + load.moment } : sum
 }
 
 export const jointLoad = (loads: FrameLoad[], name: string): JointLoad | undefined =>

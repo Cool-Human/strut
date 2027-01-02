@@ -392,6 +392,7 @@ describe('thousands of edits at random', () => {
             let y: number
             if (load.type === 'joint') ({ x, y } = at.get(load.joint)!)
             else {
+              if (load.type === 'part' || load.type === 'moment') throw new Error('not in these frames')
               const [a, b] = [at.get(load.from)!, at.get(load.to)!]
               const length = Math.hypot(b.x - a.x, b.y - a.y)
               const share = load.type === 'uniform' ? 0.5 : load.at / length

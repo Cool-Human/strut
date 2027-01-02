@@ -82,6 +82,41 @@ try {
     assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= 1280)
   })
 
+  await step('a plane file opens as a frame and solves', async () => {
+    await open('strut-portal.std', await sample('case-3'))
+    await has(report, 'Everything in this file that affects the answer was read.')
+    await button('Open as a frame').click()
+    // SPEC-FRAMES case 3.
+    await has(region('Results'), 'Reaction at J1 (pin)', '30 kN up', '5.19 kN right', '24.23 kN·m')
+    await has(region('Members'), 'M1', 'M2', 'M3')
+    await shot('27-std-opened')
+    await button('Import report').click()
+    await has(report, 'strut-portal.std')
+    assert.equal(await button('Open as a frame').count(), 0)
+    await button('Close report').click()
+    await has(region('Results'), '24.23 kN·m')
+  })
+
+  await step('asks once for sections named in the file, and says what differs', async () => {
+    const contents = (await sample('case-3'))
+      .replace('1 TO 3 PRISMATIC AX 1 IZ 0.0001', '1 3 TABLE ST MYCOLUMN\n2 TABLE ST MYBEAM')
+      .replace('PERFORM', 'LOAD 2 WIND\nJOINT LOAD\n2 FX 12\nLOAD COMB 3 DEAD AND WIND\n1 1 2 1\nPERFORM')
+    await open('My rack.std', contents)
+    await has(region('Check these'), 'Shear deformation', 'SET SHEAR')
+    assert.ok(await button('Open as a frame').isDisabled())
+    // The sizes of SPEC-FRAMES case 3: A = 1 m² and I = 1e-4 m⁴.
+    for (const name of ['ST MYCOLUMN', 'ST MYBEAM']) {
+      await report.getByLabel(`A of ${name}`).fill('10000')
+      await report.getByLabel(`I of ${name}`).fill('10000')
+    }
+    await shot('26-import-sections')
+    await button('Open as a frame').click()
+    // Cases 3 and 5 added: 30 − 8 up at J1, and 5.192 − 6 across.
+    await has(region('Results'), 'DEAD AND WIND', '22 kN up', '0.81 kN left')
+    const [download] = await Promise.all([page.waitForEvent('download'), button('Save').click()])
+    assert.equal(download.suggestedFilename(), 'My rack.civ')
+  })
+
   assert.deepEqual(errors, [])
 } catch (error) {
   console.error('FAIL std:', error.message, errors)

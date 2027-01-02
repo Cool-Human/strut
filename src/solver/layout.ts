@@ -9,7 +9,11 @@ interface Point {
 interface Ends {
   from: string
   to: string
+  name?: string
 }
+
+/** What a member is called: its own name if it has one, else its joints. */
+export const barName = ({ name, from, to }: Ends) => name ?? from + to
 
 /** No structure is this big, and sizes far beyond it are lost in rounding. */
 const FARTHEST = 1e5
@@ -60,7 +64,8 @@ export function checkLayout<J extends Point>(
   const passedBy = passedFinder(joints, members, indexOf)
   const seen = new Set<number>()
   const isJoined = new Uint8Array(joints.length)
-  for (const { from, to } of members) {
+  for (const member of members) {
+    const { from, to } = member
     const i = indexOf.get(from)
     const j = indexOf.get(to)
     if (i === undefined || j === undefined || i === j) return 'A member is not connected at both ends.'
@@ -72,7 +77,8 @@ export function checkLayout<J extends Point>(
     isJoined[i] = isJoined[j] = 1
     const passed = passedBy(a, b)
     if (passed) {
-      return `Member ${from}${to} runs through joint ${passed.name} without connecting to it. Move ${passed.name}, or delete ${from}${to} and connect it to ${passed.name}.`
+      const name = barName(member)
+      return `Member ${name} runs through joint ${passed.name} without connecting to it. Move ${passed.name}, or delete ${name} and connect it to ${passed.name}.`
     }
   }
 

@@ -258,8 +258,8 @@ class Reader {
       return true
     }
     if (is2('CONSTANTS|CONSTANT')) return model('CONSTANTS', 1, (item) => this.#constant(item), true)
-    if (is2('SUPPORTS') && words.length === 1) return model('SUPPORTS', 1, (item) => this.#support(item))
-    if (is2('MEMBER RELEASES')) return model('MEMBER RELEASE', 2, (item) => this.#release(item))
+    if (is2('SUPPORTS') && words.length === 1) return model('SUPPORTS', 1, (item, at) => this.#support(item, at))
+    if (is2('MEMBER RELEASES')) return model('MEMBER RELEASE', 2, (item, at) => this.#release(item, at))
     if (is2('MEMBER TRUSS')) return model('MEMBER TRUSS', 2, (item) => this.#truss(item))
     if (is2('SET SHEAR')) {
       this.#note('read', line, 'SET SHEAR', '')
@@ -432,6 +432,7 @@ class Reader {
         density: null,
         releaseStart: NONE,
         releaseEnd: NONE,
+        releaseLine: 0,
         isTruss: false,
       })
     }
@@ -552,7 +553,7 @@ class Reader {
 
   // --- Supports and releases ---
 
-  #support(words: string[]) {
+  #support(words: string[], line: number) {
     const { ids, rest } = this.#list(words, this.#joints, 'joint')
     const [kind, but, ...freed] = rest
     let held: Freedoms
@@ -568,10 +569,10 @@ class Reader {
         held[part] = false
       }
     }
-    for (const joint of ids) this.#supports.set(joint, { joint, held })
+    for (const joint of ids) this.#supports.set(joint, { joint, line, held })
   }
 
-  #release(words: string[]) {
+  #release(words: string[], line: number) {
     const { ids, rest } = this.#list(words, this.#members, 'member')
     if (rest.length === 0) mistake('The release does not say which end.')
     const [START, END] = ['releaseStart', 'releaseEnd'] as const
@@ -595,6 +596,7 @@ class Reader {
     if (count === 0) mistake('The release does not say what is free.')
     for (const id of ids) {
       const member = this.#members.get(id)!
+      member.releaseLine = line
       for (const end of ['releaseStart', 'releaseEnd'] as const) {
         member[end] = member[end].map((was, n) => was || freed[end][n]!) as Freedoms
       }

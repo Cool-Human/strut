@@ -2,6 +2,7 @@ import type { Frame, FrameBar, FrameJoint, FrameLoad, FrameReaction, FrameResult
 import { format } from '../solver/format'
 import { inFull, MOST_VALUES } from './crowding'
 import { arrow, COLOURS, hatch, line, lines, text, turn, type Context } from './draw'
+import { MOMENT_RADIUS } from './layout'
 import type { Part, Point } from './trussEdits'
 import {
   ARROW,
@@ -23,6 +24,8 @@ import { drawDots, drawSmallSupport, tickArrows } from './zoomedDraw'
 export const HEADROOM = 155
 const RELEASE_AT = 21
 const UNIFORM_LENGTH = 24
+/** From one uniform load to another drawn outside it, with room for its value. */
+const UNIFORM_SPACING = 44
 /** How far a load that runs along its member is set to one side. */
 const ASIDE = 10
 /** More than any member on a screen takes. */
@@ -81,30 +84,60 @@ export function drawFrame(under: Context, over: Context, { frame, loads, result,
 
   // Uniform loads first, so point loads and moments stay on top.
   const points = loads.filter((load) => load.type === 'point')
+  const moments = loads.filter((load) => load.type === 'moment')
   const pointsOn = new Map<string, number[]>()
-  for (const point of points) {
+  for (const point of [...points, ...moments]) {
     const key = `${point.from} ${point.to}`
     const on = pointsOn.get(key)
     if (on) on.push(point.at)
     else pointsOn.set(key, [point.at])
   }
+  /** A member's ends on screen, and how far along it a distance in m is, as a share. */
+  const onScreen = ({ from, to }: { from: string; to: string }) => {
+    const [a, b] = [at.get(from)!, at.get(to)!]
+    const length = Math.hypot(b.x - a.x, b.y - a.y)
+    const share = (distance: number) => (distance * view.scale) / length
+    const spot = (distance: number): Point => ({
+      x: a.x + (b.x - a.x) * share(distance),
+      y: a.y + (b.y - a.y) * share(distance),
+    })
+    return { a, b, length, share, spot }
+  }
+  const stack = uniformStack()
   for (const load of loads) {
-    if (load.type !== 'uniform') continue
-    const [a, b] = [at.get(load.from)!, at.get(load.to)!]
+    if (load.type !== 'uniform' && load.type !== 'part') continue
+    const { a, b, length, share, spot } = onScreen(load)
+    const [first, last] = load.type === 'part' ? [share(load.start), share(load.end)] : [0, 1]
+    const ends = load.type === 'part' ? ([spot(load.start), spot(load.end)] as const) : ([a, b] as const)
     if (isTick(load)) {
-      ticks.parts({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, load.right, load.down)
+      const [p, q] = ends
+      ticks.parts({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, load.right, load.down)
       continue
     }
-    const length = Math.hypot(b.x - a.x, b.y - a.y)
-    const pointsAt = (pointsOn.get(`${load.from} ${load.to}`) ?? []).map((along) => (along * view.scale) / length)
-    drawParts(load, (size, way) => drawUniform(over, a, b, size, way, pointsAt))
+    // Where point loads and moments fall, as shares of the stretch drawn.
+    const pointsAt = (pointsOn.get(`${load.from} ${load.to}`) ?? []).map(
+      (distance) => (distance * view.scale) / length,
+    )
+    const within = pointsAt.map((place) => (place - first) / (last - first))
+    drawParts(load, (size, way) => {
+      const side = isAlong(a, b, way) ? 'along' : `${way.x * Math.sign(size)} ${way.y * Math.sign(size)}`
+      const level = stack(`${load.from} ${load.to} ${side}`, first, last)
+      drawUniform(over, ...ends, size, way, within, level)
+    })
   }
   for (const load of points) {
-    const [a, b] = [at.get(load.from)!, at.get(load.to)!]
-    const share = (load.at * view.scale) / Math.hypot(b.x - a.x, b.y - a.y)
-    const tip = { x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share }
+    const tip = onScreen(load).spot(load.at)
+    const { a, b } = onScreen(load)
     if (isTick(load)) ticks.parts(tip, load.right, load.down)
     else drawParts(load, (size, way) => drawPoint(over, a, b, tip, size, way))
+  }
+  for (const load of moments) {
+    if (load.moment === 0) continue
+    const { a, b, spot } = onScreen(load)
+    const centre = spot(load.at)
+    // A moment has no way to push, so it is marked with a short slant.
+    if (isTick(load)) ticks.add(centre, { x: -Math.SQRT1_2, y: Math.SQRT1_2 })
+    else drawMemberMoment(over, a, b, centre, load.moment)
   }
   for (const load of loads) {
     if (load.type !== 'joint') continue
@@ -212,15 +245,36 @@ function label(ctx: Context, words: string, at: Point, away: Point) {
   text(ctx, words, at.x, at.y, { colour: COLOURS.load, bold: true, align })
 }
 
+/**
+ * How far out each uniform load is drawn: one further than those already on the
+ * same side of the same stretch.
+ */
+function uniformStack() {
+  const drawn = new Map<string, { low: number; high: number; level: number }[]>()
+  return (key: string, first: number, last: number): number => {
+    const [low, high] = [Math.min(first, last), Math.max(first, last)]
+    const others = drawn.get(key) ?? []
+    drawn.set(key, others)
+    const level = others
+      .filter((other) => low < other.high - 1e-6 && other.low < high - 1e-6)
+      .reduce((most, other) => Math.max(most, other.level + 1), 0)
+    others.push({ low, high, level })
+    return level
+  }
+}
+
 /** A row of arrows along a member, with their tails on the side the load comes from. */
-function drawUniform(ctx: Context, a: Point, b: Point, size: number, way: Point, points: number[]) {
+function drawUniform(ctx: Context, a: Point, b: Point, size: number, way: Point, points: number[], level: number) {
   const sign = Math.sign(size)
   const push = { x: way.x * sign, y: way.y * sign }
   const back = { x: -push.x, y: -push.y }
   const isFlat = isAlong(a, b, way)
   const offset = isFlat ? square(a, b) : { x: 0, y: 0 }
-  const from = shift(a, offset, ASIDE)
-  const to = shift(b, offset, ASIDE)
+  // A load drawn outside another is lifted clear of it.
+  const lift = level * UNIFORM_SPACING
+  const lifted = (p: Point) => (isFlat ? shift(p, offset, ASIDE + lift) : shift(p, back, lift))
+  const from = lifted(a)
+  const to = lifted(b)
   const length = Math.hypot(b.x - a.x, b.y - a.y)
   // A member to a joint far off the screen must not mean millions of arrows.
   const count = Math.min(Math.max(1, Math.round(length / 26)), MOST_ARROWS)
@@ -264,6 +318,14 @@ function drawPoint(ctx: Context, a: Point, b: Point, on: Point, size: number, wa
   const words = `${format(Math.abs(size))} kN`
   if (offset) label(ctx, words, shift(shift(tip, back, ARROW / 2), offset, 11), offset)
   else label(ctx, words, shift(tail, back, way.x === 0 ? 11 : 8), back)
+}
+
+/** The turning arrow on a member, with its value below it, or beside an upright one. */
+function drawMemberMoment(ctx: Context, a: Point, b: Point, centre: Point, moment: number) {
+  turn(ctx, centre.x, centre.y, moment > 0, COLOURS.load)
+  const up = square(a, b)
+  const away = { x: -up.x, y: -up.y }
+  label(ctx, `${format(Math.abs(moment))} kN·m`, shift(centre, away, MOMENT_RADIUS + 13), away)
 }
 
 /** The turning arrow, with its label in the clearest corner. */

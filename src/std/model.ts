@@ -39,6 +39,8 @@ export interface StdMember {
   /** Free to move along, then turn about, its own x, y and z at each end. */
   releaseStart: Freedoms
   releaseEnd: Freedoms
+  /** The last line that released it, or 0. */
+  releaseLine: number
   isTruss: boolean
 }
 
@@ -61,6 +63,7 @@ export type StdSection =
 
 export interface StdSupport {
   joint: number
+  line: number
   held: Freedoms
 }
 
@@ -84,7 +87,8 @@ export type StdLoad =
   /** kN/m, from and to measured from the member's start. Null means the whole member. */
   | { type: 'uniform'; line: number; member: number; direction: Direction; size: number; from: number | null; to: number | null }
   /** kN or kN·m. `at` is from the member's start. Null means the middle. */
-  | { type: 'point' | 'moment'; line: number; member: number; direction: Direction; size: number; at: number | null }
+  | { type: 'point'; line: number; member: number; direction: Direction; size: number; at: number | null }
+  | { type: 'moment'; line: number; member: number; direction: Direction; size: number; at: number | null }
 
 export interface StdCombination {
   id: number

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { FrameBar, FrameJoint, FrameSupport } from '../solver'
+  import { barName, type FrameBar, type FrameJoint, type FrameSupport } from '../solver'
   import { format } from '../solver/format'
   import {
     addPointLoad,
@@ -14,7 +14,7 @@
     setUniform,
     totalLoads,
     uniformLoad,
-    type PointLoad,
+    type MemberLoad,
   } from './frameEdits'
   import { memberValueText, type FrameView } from './frameDiagrams'
   import type { FrameEditor } from './frameEditor.svelte'
@@ -53,6 +53,8 @@
       down && `${format(Math.abs(down))} ${unit} ${down > 0 ? '↓' : '↑'}`,
     ].filter(Boolean)
 
+  const turning = (moment: number) => moment && `${moment > 0 ? '↺' : '↻'} ${format(Math.abs(moment))} kN·m`
+
   /** The loads shown, by joint or by member, so no row searches them all. */
   const shownOn = $derived.by(() => {
     const on = new Map<string, typeof shown>()
@@ -80,7 +82,7 @@
     const own = (shownOn.get(name) ?? []).flatMap((load) => (load.type === 'joint' ? [load] : []))
     const words = own.flatMap(({ right, down, moment }) => [
       ...forces(right, down, 'kN'),
-      moment && `${moment > 0 ? '↺' : '↻'} ${format(Math.abs(moment))} kN·m`,
+      turning(moment),
     ])
     return [`(${format(x)}, ${format(y)})`, support && SUPPORT_NAMES[support], ...words].filter(Boolean).join(', ')
   }
@@ -90,7 +92,11 @@
     const member = solved?.members.get(`${from} ${to}`)
     if (member && show !== 'loads' && show !== 'deflected') return memberValueText(member, show)
     const words = (shownOn.get(`${from} ${to}`) ?? []).flatMap((load) =>
-      isOn(load, from, to) ? forces(load.right, load.down, load.type === 'uniform' ? 'kN/m' : 'kN') : [],
+      !isOn(load, from, to)
+        ? []
+        : load.type === 'moment'
+          ? [turning(load.moment)]
+          : forces(load.right, load.down, load.type === 'point' ? 'kN' : 'kN/m'),
     )
     const hinges = [releaseFrom && from, releaseTo && to].filter(Boolean)
     return [`${format(lengthOf(from, to))} m`, ...words, hinges.length && `hinge at ${hinges.join(' and ')}`]
@@ -104,8 +110,8 @@
     editor.change(setJointLoad(frame, caseIndex!, name, { [part]: value }), `${name}-load-${part}`)
   const onUniform = (from: string, to: string, part: 'right' | 'down', value: number) =>
     editor.change(setUniform(frame, caseIndex!, from, to, { [part]: value }), `${from}-${to}-uniform-${part}`)
-  const onPoint = (index: number, load: PointLoad, part: 'at' | 'right' | 'down', value: number) =>
-    editor.change(setLoad(frame, caseIndex!, index, { ...load, [part]: value }), `point-${index}-${part}`)
+  const onPlaced = (index: number, load: MemberLoad, part: string, value: number) =>
+    editor.change(setLoad(frame, caseIndex!, index, { ...load, [part]: value }), `load-${index}-${part}`)
 
   /** Ticks and lists are one change each. */
   function commit(next: typeof frame) {
@@ -184,7 +190,7 @@
     {const { from, to } = $derived(member)}
     <div class={['item', { open: isMember(from, to) }]}>
       <button class="row" aria-expanded={isMember(from, to)} onclick={() => toggle({ kind: 'member', from, to }, isMember(from, to))}>
-        <strong>{from}{to}</strong>
+        <strong>{barName(member)}</strong>
         <span>{describeMember(member)}</span>
       </button>
       {#if isMember(from, to)}
@@ -232,28 +238,25 @@
             {#each loads as load, index (index)}
               {#if load.type === 'point' && isOn(load, from, to)}
                 <div class="point" role="group" aria-label="Point load">
-                  <NumberField
-                    label="Distance from {from}"
-                    unit="m"
-                    value={load.at}
-                    onchange={(value) => onPoint(index, load, 'at', value)}
-                    {onsettle}
-                  />
-                  <NumberField
-                    label="To the right"
-                    unit="kN"
-                    value={load.right}
-                    onchange={(value) => onPoint(index, load, 'right', value)}
-                    {onsettle}
-                  />
-                  <NumberField
-                    label="Downward"
-                    unit="kN"
-                    value={load.down}
-                    onchange={(value) => onPoint(index, load, 'down', value)}
-                    {onsettle}
-                  />
-                  <button class="delete" onclick={() => commit(removeLoad(frame, caseIndex, index))}>Delete load</button>
+                  {@render field(index, load, `Distance from ${from}`, 'm', 'at', load.at)}
+                  {@render field(index, load, 'To the right', 'kN', 'right', load.right)}
+                  {@render field(index, load, 'Downward', 'kN', 'down', load.down)}
+                  {@render remove(index)}
+                </div>
+              {:else if load.type === 'part' && isOn(load, from, to)}
+                <div class="point" role="group" aria-label="Uniform load on part of the member">
+                  <span>On part of the member</span>
+                  {@render field(index, load, `Starts, from ${from}`, 'm', 'start', load.start)}
+                  {@render field(index, load, `Ends, from ${from}`, 'm', 'end', load.end)}
+                  {@render field(index, load, 'To the right', 'kN/m', 'right', load.right)}
+                  {@render field(index, load, 'Downward', 'kN/m', 'down', load.down)}
+                  {@render remove(index)}
+                </div>
+              {:else if load.type === 'moment' && isOn(load, from, to)}
+                <div class="point" role="group" aria-label="Moment on the member">
+                  {@render field(index, load, `Distance from ${from}`, 'm', 'at', load.at)}
+                  {@render field(index, load, 'Moment (↺ is +)', 'kN·m', 'moment', load.moment)}
+                  {@render remove(index)}
                 </div>
               {/if}
             {/each}
@@ -266,6 +269,14 @@
   {/each}
   {#if frame.members.length > LISTED}<p class="more">{showingDrawn(frame.members.length)}</p>{/if}
 </section>
+
+{#snippet field(index: number, load: MemberLoad, label: string, unit: string, part: string, value: number)}
+  <NumberField {label} {unit} {value} onchange={(next) => onPlaced(index, load, part, next)} {onsettle} />
+{/snippet}
+
+{#snippet remove(index: number)}
+  <button class="delete" onclick={() => commit(removeLoad(frame, caseIndex!, index))}>Delete load</button>
+{/snippet}
 
 <style>
   .more {

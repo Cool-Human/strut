@@ -25,7 +25,7 @@ export interface StdReport {
 
 const counted = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString('en-GB')} ${count === 1 ? one : many}`
 
-export function reportOn({ model, notes }: StdFile): StdReport {
+export function reportOn({ model, notes }: Pick<StdFile, 'model' | 'notes'>): StdReport {
   const { joints, members, supports, cases, combinations } = model
   const sections = new Set(members.map(({ section }) => JSON.stringify(section)))
   sections.delete('null')

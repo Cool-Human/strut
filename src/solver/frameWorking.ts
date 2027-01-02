@@ -4,7 +4,7 @@ import { format } from './format'
 import { applyLoads, readBar, type Bar } from './frame'
 import { findFramePeaks, frameValuesAt } from './frameMembers'
 import type { Frame, FrameLoad, FrameSolution, FrameSupport, LoadChoice, SolvedFrameBar } from './frameTypes'
-import { list } from './layout'
+import { barName, list } from './layout'
 import { fixedForces, localStiffness, rotation, times } from './terms'
 import { equation, more, ratio, rest, shown, SHOWN, sum, text, type WorkingBlock, type WorkingStep } from './writing'
 
@@ -15,7 +15,9 @@ const WIDEST_TABLE = 12
 const atBothEnds = (axial: string, shear: string, moment: string) =>
   ['start', 'end'].flatMap((end) => [axial, shear, moment].map((force) => `${force}, ${end}`))
 
-const barName = ({ start, end }: { start: string; end: string }) => start + end
+/** A member as read goes from its start to its end. */
+const nameOf = ({ name, start, end }: { name?: string; start: string; end: string }) =>
+  barName({ name, from: start, to: end })
 
 export function explainFrame(frame: Frame, choice: LoadChoice, solution: FrameSolution): WorkingStep[] {
   const parts = partsOf(frame, solution.loads)
@@ -39,6 +41,10 @@ interface Part {
   k: number[][]
   fixed: number[]
 }
+
+/** Whether a load on a member is more than nothing. */
+const isSomething = (load: FrameLoad) =>
+  load.type === 'moment' ? load.moment !== 0 : load.right !== 0 || load.down !== 0
 
 /** The arithmetic for single members, worked out only when asked for. */
 function partsOf(frame: Frame, loads: FrameLoad[]) {
@@ -140,7 +146,7 @@ function memberStep(parts: Parts): WorkingStep {
         caption: 'Members',
         columns: ['L (m)', 'cos', 'sin', 'EA ÷ L (kN/m)', 'EI (kN·m²)', 'Released at'],
         rows: firstParts(parts).map(({ bar }) => ({
-          name: barName(bar),
+          name: nameOf(bar),
           cells: [
             format(bar.length),
             ratio(bar.cos),
@@ -166,12 +172,13 @@ function fixedStep({ count, part, loadsOn }: Parts): WorkingStep {
     if (!on) continue
     // Past what is shown, only count.
     if (loaded.length === SHOWN) {
-      if (on.some((load) => load.type !== 'joint' && (load.right !== 0 || load.down !== 0))) total++
+      if (on.some(isSomething)) total++
       continue
     }
     const found = part(n)
-    const { along, across, points } = found.bar.loads
-    if (along !== 0 || across !== 0 || points.some((p) => p.along !== 0 || p.across !== 0)) {
+    const { along, across, points, parts, moments } = found.bar.loads
+    const pushes = [{ along, across }, ...points, ...parts]
+    if (pushes.some((p) => p.along !== 0 || p.across !== 0) || moments.some(({ moment }) => moment !== 0)) {
       loaded.push(found)
       total++
     }
@@ -189,7 +196,7 @@ function fixedStep({ count, part, loadsOn }: Parts): WorkingStep {
         kind: 'table',
         caption: 'Fixed-end forces (kN and kN·m)',
         columns: atBothEnds('Axial', 'Shear', 'Moment'),
-        rows: loaded.map(({ bar, fixed }) => ({ name: barName(bar), cells: fixed.map(format) })),
+        rows: loaded.map(({ bar, fixed }) => ({ name: nameOf(bar), cells: fixed.map(format) })),
       },
       ...rest(total, 'loaded member'),
     ],
@@ -217,7 +224,7 @@ function stiffnessStep(parts: Parts): WorkingStep {
                 ? `3EI/L³, 3EI/L², 3EI/L: released at ${releasedAt(bar)[0]}`
                 : 'both ends rigid'
           return {
-            name: barName(bar),
+            name: nameOf(bar),
             cells: [...[k[0]![0]!, k[1]![1]!, k[1]![turn]!, k[turn]![turn]!, k[2]![5]!].map(format), used],
           }
         }),
@@ -296,7 +303,7 @@ function forceStep({ members }: FrameSolution): WorkingStep {
         kind: 'table',
         caption: 'Member forces (kN and kN·m)',
         columns: atBothEnds('N', 'V', 'M'),
-        rows: members.slice(0, SHOWN).map((bar) => ({ name: barName(bar), cells: endValues(bar) })),
+        rows: members.slice(0, SHOWN).map((bar) => ({ name: nameOf(bar), cells: endValues(bar) })),
       },
       ...rest(members.length, 'member'),
     ],
@@ -388,14 +395,14 @@ function peakStep(solution: FrameSolution): WorkingStep {
   const zeros = found
     .slice(0, SHOWN)
     .map(({ member, x, M }) =>
-      equation(`${barName(member)}: shear passes through zero ${format(x)} m from ${member.start}, where M = ${format(M)} kN·m`),
+      equation(`${nameOf(member)}: shear passes through zero ${format(x)} m from ${member.start}, where M = ${format(M)} kN·m`),
     )
   const { moment } = findFramePeaks(solution)
   const largest = () => {
     if (!moment) return text('The bending moment is zero everywhere.')
     const member = solution.members[moment.member]!
     return text(
-      `Largest moment on the frame: ${format(moment.value)} kN·m in ${barName(member)}, ${format(moment.x)} m from ${member.start}.`,
+      `Largest moment on the frame: ${format(moment.value)} kN·m in ${nameOf(member)}, ${format(moment.x)} m from ${member.start}.`,
     )
   }
   return {

@@ -220,6 +220,7 @@ describe('hand-calculated frames', () => {
           name: 'Case 1',
           loads: loads.map((load): FrameLoad => {
             if (load.type === 'joint') return load
+            if (load.type === 'part' || load.type === 'moment') throw new Error('not in these frames')
             if (load.type === 'uniform') return { ...load, from: load.to, to: load.from }
             const length = load.from === 'A' ? 4 : 6
             return { ...load, from: load.to, to: load.from, at: length - load.at }
@@ -562,6 +563,7 @@ describe('12: consistency on generated frames', () => {
         turn += load.moment
         continue
       }
+      if (load.type === 'part' || load.type === 'moment') throw new Error('not in these frames')
       const [a, b] = [at(load.from), at(load.to)]
       const length = Math.hypot(b.x - a.x, b.y - a.y)
       const [share, size] = load.type === 'uniform' ? [0.5, length] : [load.at / length, 1]

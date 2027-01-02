@@ -1,11 +1,18 @@
-// Frames in .civ files. They need file version 3.
+// Frames in .civ files. They need file version 3, or 4 for loads on part of a
+// member, moments on a member and named members. Other frames stay at 3, so
+// older copies of the app can open them.
 import type { Combination, Frame, FrameBar, FrameJoint, FrameLoad, LoadCase, MemberGroup } from '../solver'
 import { isName, isRecord, numbers } from './project'
 
 export const FRAME_FILE_VERSION = 3
+export const NEWER_FRAME_FILE_VERSION = 4
 
 export function frameToFile(frame: Frame): string {
-  return `${JSON.stringify({ version: FRAME_FILE_VERSION, frame: readFrame(frame) ?? frame }, null, 2)}\n`
+  const isNewer =
+    frame.members.some((bar) => bar.name !== undefined) ||
+    frame.cases.some(({ loads }) => loads.some(({ type }) => type === 'part' || type === 'moment'))
+  const version = isNewer ? NEWER_FRAME_FILE_VERSION : FRAME_FILE_VERSION
+  return `${JSON.stringify({ version, frame: readFrame(frame) ?? frame }, null, 2)}\n`
 }
 
 /** Copies only the fields we know. Anything missing or mistyped gives null. */
@@ -21,6 +28,7 @@ export function readFrame(data: unknown): Frame | null {
 
   // The app looks things up by name. Cases and combinations share one list on screen.
   if (hasRepeats(joints) || hasRepeats(groups) || hasRepeats([...cases, ...combinations])) return null
+  if (hasRepeats(members.flatMap(({ name }) => (name === undefined ? [] : [{ name }])))) return null
   if (!combinations.every(({ factors }) => factors.length === cases.length)) return null
 
   const places = new Set(joints.map((joint) => joint.name))
@@ -63,10 +71,11 @@ function readJoint(data: unknown): FrameJoint | null {
 
 function readBar(data: unknown): FrameBar | null {
   if (!isRecord(data)) return null
-  const { from, to, group, releaseFrom, releaseTo } = data
+  const { from, to, group, releaseFrom, releaseTo, name } = data
   if (!isName(from) || !isName(to) || !isTitle(group)) return null
   if (typeof releaseFrom !== 'boolean' || typeof releaseTo !== 'boolean') return null
-  return { from, to, group, releaseFrom, releaseTo }
+  if (name !== undefined && !isTitle(name)) return null
+  return { from, to, group, releaseFrom, releaseTo, ...(name !== undefined && { name }) }
 }
 
 function readGroup(data: unknown): MemberGroup | null {
@@ -103,6 +112,14 @@ function readLoad(data: unknown): FrameLoad | null {
   if (type === 'uniform') {
     const size = numbers(data, ['right', 'down'])
     return size && { type, from, to, ...size }
+  }
+  if (type === 'part') {
+    const values = numbers(data, ['start', 'end', 'right', 'down'])
+    return values && { type, from, to, ...values }
+  }
+  if (type === 'moment') {
+    const values = numbers(data, ['at', 'moment'])
+    return values && { type, from, to, ...values }
   }
   return null
 }

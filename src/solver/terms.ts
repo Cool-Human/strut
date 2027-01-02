@@ -63,6 +63,15 @@ export function fixedForces({ length: L, loads, releaseStart, releaseEnd }: Bar)
   add(fixedEndForces({ type: 'udl', w: -loads.across, start: 0, end: L }, L))
   Ni -= (loads.along * L) / 2
   Nj -= (loads.along * L) / 2
+  for (const { a, b, along, across } of loads.parts) {
+    add(fixedEndForces({ type: 'udl', w: -across, start: a, end: b }, L))
+    // Along the member the load's total acts at its middle.
+    const total = along * (b - a)
+    const middle = (a + b) / 2
+    Ni -= (total * (L - middle)) / L
+    Nj -= (total * middle) / L
+  }
+  for (const { a, moment } of loads.moments) add(fixedEndForces({ type: 'moment', M: moment, x: a }, L))
 
   // A released end lets go of its moment, which moves load between the ends.
   if (releaseStart && releaseEnd) {

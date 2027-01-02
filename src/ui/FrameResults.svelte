@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    barName,
     findFramePeaks,
     type Frame,
     type FramePeak,
@@ -29,8 +30,9 @@
   }
 
   function where({ member, x }: FramePeak): string {
-    const { from, to } = frame.members[member]!
-    return `${from}${to}, ${format(fromDistance(solution.members[member]!, from, x))} m from ${from}`
+    const bar = frame.members[member]!
+    const { from } = bar
+    return `${barName(bar)}, ${format(fromDistance(solution.members[member]!, from, x))} m from ${from}`
   }
 
   const moved = ({ value }: FramePeak, ways: [string, string]) =>

@@ -4,7 +4,7 @@ import { solveJob } from './job'
 import type { Beam, PointValues, Result, Solution } from './types'
 
 export { explain, nodeName } from './working'
-export { isBetween } from './layout'
+export { barName, isBetween } from './layout'
 export { prepareBeam }
 export { prepareTruss, solveTruss } from './truss'
 export { prepareFrame, solveFrame } from './frame'
