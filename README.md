@@ -32,8 +32,8 @@ Files are saved as `.civ` files. The app makes no network calls and has no accou
 | Section | Beam | Truss | Frame |
 |---|---|---|---|
 | E | GPa | GPa | GPa |
-| A | not used | mm² | m² |
-| I | m⁴ | not used | m⁴ |
+| A | not used | mm² | cm² |
+| I | m⁴ | not used | cm⁴ |
 
 Horizontal loads and reactions are positive to the right. Frame members are read from their left end, or from the bottom if vertical. Moment is positive with tension on the underside, or the right side if vertical. Shear is positive when the force on the part already passed acts towards the member's upper side, or its left side if vertical.
 

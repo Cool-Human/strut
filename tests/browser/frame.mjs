@@ -157,9 +157,9 @@ try {
     await has(members, 'BC 6 m, 10 kN/m ↓')
     assert.equal(await status.innerText(), '')
 
-    // SPEC-FRAMES case 3 is for A = 1 m². A new frame starts at 0.01.
+    // SPEC-FRAMES case 3 is for A = 1 m², which is 10,000 cm². A new frame starts at 100.
     await page.getByText('Advanced').click()
-    await type(page.getByLabel('A (area)'), '1')
+    await type(page.getByLabel('A (area)'), '10000')
     // Case 3, with E = 200, I = 1e-4: k = (I_beam × h)/(I_column × L) = 4/6,
     // H = wL²/(4h(2k+3)) = 360/69.33 = 5.192, knee = 4H = 20.77,
     // midspan = wL²/8 − knee = 45 − 20.77 = 24.23, V = wL/2 = 30.
@@ -263,7 +263,8 @@ try {
     // shortening by 30 × 4/EA = 0.0006 mm. With I = 2e-4, EI = 40000:
     // 64800/15360000 − 20.769 × 36/320000 = 1.882 mm, so 1.883 in all.
     // The same I everywhere leaves the forces as they were.
-    await type(page.getByLabel('I (second moment)'), '0.0002')
+    // 0.0002 m⁴
+    await type(page.getByLabel('I (second moment)'), '20000')
     await has(results, '1.88 mm down')
     await has(members, 'AB 20.77 kN·m', 'BC 24.23 kN·m')
   })

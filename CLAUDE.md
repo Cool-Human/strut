@@ -7,7 +7,7 @@ A lightweight, open-source, offline structural analysis app. Audience, in order:
 3. Practising structural engineers, for simple frames such as pipe racks
 4. Later, a lightweight analysis and design tool
 
-The current scope is in `SPEC-FRAMES.md` (2D frames). `SPEC.md` (beams) and `SPEC-2A.md` (trusses) are built and must keep working as they do. Do not build beyond these without asking.
+The current scope is in `SPEC-STD.md` (v0.3, opening `.std` files). `SPEC.md` (beams), `SPEC-2A.md` (trusses) and `SPEC-FRAMES.md` (2D frames) are built and must keep working as they do. `ROADMAP.md` lists the versions after this one, and its rules apply to every version. Do not build beyond the current scope without asking. Only the engineer marks a gate as passed.
 
 ## Stack
 - Tauri (desktop), TypeScript, Vite, Svelte, HTML canvas
@@ -27,7 +27,7 @@ The current scope is in `SPEC-FRAMES.md` (2D frames). `SPEC.md` (beams) and `SPE
 `npm test`, `npm run dev` and `npm run build` build the engine first. They need Rust with the `wasm32-unknown-unknown` target.
 
 ## Units
-kN, m, kN·m, kN/m. E in GPa and I in m⁴ at input; convert to kN·m² when packing for the engine. Show deflection in mm. Frames take A in m².
+kN, m, kN·m, kN/m. E in GPa and I in m⁴ at input; convert to kN·m² when packing for the engine. Show deflection in mm. Frames keep A in m² and I in m⁴, and show them in cm² and cm⁴.
 
 ## Sign conventions
 - Global axes: x to the right, y upward, rotation anticlockwise positive
